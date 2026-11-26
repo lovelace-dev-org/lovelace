@@ -83,7 +83,7 @@ from utils.management import CourseContentAdmin, CourseMediaAdmin
 
 content_follow_extra = []
 for module in lovelace_plugins["content-follow"]:
-    content_follow_extra.extend(module.get_content_follows())
+    content_follow_extra.extend(module.models.get_content_follows())
 
 reversion.register(
     ContentPage,
@@ -108,9 +108,9 @@ reversion.register(FileExerciseTestCommand, follow=["fileexercisetestexpectedout
 reversion.register(FileExerciseTestExpectedOutput)
 reversion.register(FileExerciseTestExpectedStdout)
 reversion.register(FileExerciseTestExpectedStderr)
-reversion.register(InstanceIncludeFileToExerciseLink)
+reversion.register(InstanceIncludeFileToExerciseLink, follow=["file_settings"])
 reversion.register(InstanceIncludeFile)
-reversion.register(FileExerciseTestIncludeFile)
+reversion.register(FileExerciseTestIncludeFile, follow=["file_settings"])
 reversion.register(IncludeFileSettings)
 reversion.register(
     CourseMedia,

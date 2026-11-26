@@ -131,9 +131,12 @@ def import_from_zip(import_source, user, responsible, staff_group, target_instan
     for module in lovelace_plugins["import"]:
         model_list.extend(module.models.get_import_list())
 
-    model_names = [
-        f"{model._meta.app_label}.{model._meta.model_name}" for model in model_list
-    ]
+    model_names = []
+    top_level_models = []
+    for model, toplevel in model_list:
+        model_names.append(f"{model._meta.app_label}.{model._meta.model_name}")
+        if toplevel:
+            top_level_models.append(model)
 
     def _sorter(item):
         first, _ = item.split("/", 1)
@@ -163,7 +166,7 @@ def import_from_zip(import_source, user, responsible, staff_group, target_instan
             # when importing objects that had different origins
             if origin := serialized_dict["fields"].get("origin"):
                 if origin != target_course.natural_key():
-                    print("Setting origin to:", target_course.natural_key())
+                    logger.debug("Setting origin to:", target_course.natural_key())
                     serialized_dict["fields"]["origin"] = target_course.natural_key()
 
 
@@ -199,9 +202,9 @@ def import_from_zip(import_source, user, responsible, staff_group, target_instan
     if target_instance is None:
         imported_course_doc[0]["fields"]["staff_group"] = staff_group.natural_key()
         imported_course_doc[0]["fields"]["main_responsible"] = responsible.natural_key()
-        print(f"Importing course")
+        logger.debug(f"Importing course")
         course = import_model(imported_course_doc)[0]
-        print(f"Importing course instance")
+        logger.debug(f"Importing course instance")
         instance = import_model(imported_instance_doc, course)[0]
     else:
         if target_instance.slug != imported_instance_doc[0]["fields"]["slug"]:
@@ -220,39 +223,45 @@ def import_from_zip(import_source, user, responsible, staff_group, target_instan
         instance = target_instance
 
     imported_course_name = instance.course.name
+    all_imports = []
 
-    with reversion.create_revision():
-
-        for block_type, group in itertools.groupby(names, _grouper):
-            if block_type == "datafiles":
-                for name in group:
-                    storage = name.split("/")[1]
-                    if storage == "media":
-                        root = settings.MEDIA_ROOT
-                    else:
-                        root = settings.PRIVATE_STORAGE_FS_PATH
-                    path = os.path.join(root, *name.split("/")[2:])
-                    os.makedirs(os.path.dirname(path), exist_ok=True)
-                    with open(path, "wb") as target:
-                        target.write(import_source.read(name))
-            else:
-                for name in group:
-                    print(f"Importing {block_type} {name}")
-                    try:
+    for block_type, group in itertools.groupby(names, _grouper):
+        if block_type == "datafiles":
+            for name in group:
+                storage = name.split("/")[1]
+                if storage == "media":
+                    root = settings.MEDIA_ROOT
+                else:
+                    root = settings.PRIVATE_STORAGE_FS_PATH
+                path = os.path.join(root, *name.split("/")[2:])
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as target:
+                    target.write(import_source.read(name))
+        else:
+            for name in group:
+                logger.debug(f"Importing {block_type} {name}")
+                try:
+                    all_imports.extend(
                         import_model(json.loads(import_source.read(name)), course, instance)
-                    except Exception as e:
-                        logger.warning(f"Error while handling file {name} under model {block_type}")
-                        raise e
+                    )
+                except Exception as e:
+                    logger.warning(f"Error while handling file {name} under model {block_type}")
+                    raise e
 
-        for obj in deferred:
-            try:
-                obj.save_deferred_fields()
-            except serializers.base.DeserializationError:
-                logger.warning(f"Cannot save deferred fields for {obj}")
-                errors.append(_("Import of deferred fields failed for {obj_str}").format(
-                    obj_str=str(obj.object)
-                ))
-        reversion.set_comment("imported by system")
+    for obj in deferred:
+        try:
+            obj.save_deferred_fields()
+        except serializers.base.DeserializationError:
+            logger.warning(f"Cannot save deferred fields for {obj}")
+            errors.append(_("Import of deferred fields failed for {obj_str}").format(
+                obj_str=str(obj.object)
+            ))
+
+    for obj in all_imports:
+        if isinstance(obj, tuple(top_level_models)):
+            with reversion.create_revision():
+                reversion.add_to_revision(obj)
+                reversion.set_comment("imported by system")
 
     return instance, errors
 
@@ -288,16 +297,16 @@ def apply_data_retention(preview=True, show_progress=False):
     affected = defaultdict(dict)
 
     if show_progress:
-        print("Starting delete / anonymize process")
+        logger.debug("Starting delete / anonymize process")
         if preview:
-            print("in PREVIEW mode")
+            logger.debug("in PREVIEW mode")
         else:
-            print("in EXECUTION mode")
+            logger.debug("in EXECUTION mode")
             time.sleep(2)
 
     for instance in ended_course_instances:
         if show_progress:
-            print(
+            logger.debug(
                 f"Processing course instance: {instance.course.name} - {instance.name}"
                 f" (ended {instance.end_date.isoformat()}"
             )
@@ -310,12 +319,12 @@ def apply_data_retention(preview=True, show_progress=False):
         # Move enrollments of deleted users to "deleted user" dummies to retain participation numbers
         if not preview:
             if show_progress:
-                print("Creating deleted-user accounts.")
+                logger.debug("Creating deleted-user accounts.")
 
             total = len(delete_setting)
             for i, user in enumerate(delete_setting, start=1):
                 if show_progress:
-                    print(f"{i} / {total}\r", end="", flush=True)
+                    logger.debug(f"{i} / {total}\r", end="", flush=True)
 
                 deleted_anon = cm.User(
                     username=f"deleted-user-{str(uuid.uuid1())}"
@@ -330,16 +339,16 @@ def apply_data_retention(preview=True, show_progress=False):
                     affected[cm.CourseEnrollment._meta.label]["deleted"] = count
 
             if show_progress:
-                print()
+                logger.debug()
 
         # Delete everything else that belongs to users with a delete policy
         for model_cls, fields in cm.UserProfile.user_data_models:
             if show_progress:
-                print(f"Deleting {model_cls._meta.label} instances")
+                logger.debug(f"Deleting {model_cls._meta.label} instances")
 
             for field in fields:
                 if show_progress:
-                    print(f"Deleting via field: {field}")
+                    logger.debug(f"Deleting via field: {field}")
 
                 queryset = model_cls.objects.filter(
                     **{f"{field}__in": delete_setting, "instance": instance}
@@ -359,18 +368,18 @@ def apply_data_retention(preview=True, show_progress=False):
                         affected[model_cls._meta.label]["deleted"] = count
 
                 if show_progress:
-                    print(f"Objects deleted: {count}")
-                    print()
+                    logger.debug(f"Objects deleted: {count}")
+                    logger.debug()
 
         # Create an anonymous clone for each user with anonymize policy and transfer everything
         # to it
         total = len(anonymize_setting)
         if show_progress:
-            print("Anonymizing users.")
+            logger.debug("Anonymizing users.")
 
         for i, user in enumerate(anonymize_setting, start=1):
             if show_progress:
-                print(f"\r{i} / {total}", end="", flush=True)
+                logger.debug(f"\r{i} / {total}", end="", flush=True)
 
             if not preview:
                 new_anon = cm.User(
@@ -394,12 +403,12 @@ def apply_data_retention(preview=True, show_progress=False):
                             affected[model_cls._meta.label]["anonymized"] = count
 
         if show_progress:
-            print()
+            logger.debug()
 
 
     # Delete all old calendar reservations regardless of user data policy
     if show_progress:
-        print("Deleting calendar reservations")
+        logger.debug("Deleting calendar reservations")
 
     queryset = cm.CalendarReservation.objects.filter(calendar_date__end_time__lt=retention_threshold)
     if preview:
@@ -410,13 +419,13 @@ def apply_data_retention(preview=True, show_progress=False):
         count = queryset.delete()[0]
 
     if show_progress:
-        print(f"Deleted {count} calendar reservations")
-        print()
+        logger.debug(f"Deleted {count} calendar reservations")
+        logger.debug()
 
     # Delete all users whose policy is delete or anonymize if their last login is older than
     # data retention period
     if show_progress:
-        print("Deleting users")
+        logger.debug("Deleting users")
 
     # Account for session age
     login_threshold = (
@@ -435,6 +444,6 @@ def apply_data_retention(preview=True, show_progress=False):
         affected[cm.User._meta.label]["deleted"] = count
 
     if show_progress:
-        print(f"Deleted {count} users")
+        logger.debug(f"Deleted {count} users")
 
     return affected

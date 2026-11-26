@@ -116,9 +116,9 @@ def export_models(instance, export_target):
 
 def get_import_list():
     return [
-        AceWidgetSettings,
-        AcePlusWidgetSettings,
-        AcePlusLink,
+        (AceWidgetSettings, True),
+        (AcePlusWidgetSettings, True),
+        (AcePlusLink, False),
     ]
 
 def update_context_links(content, instance, parsed_links, revision=None):

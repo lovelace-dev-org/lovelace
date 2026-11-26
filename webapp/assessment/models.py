@@ -2,7 +2,7 @@ from django.core import serializers
 from django.db import models
 from reversion.models import Version
 from courses.models import SlugManager
-from utils.archive import find_latest_version, get_archived_instances
+from utils.archive import find_latest_version, get_archived_field
 from utils.data import (
     export_json, serialize_single_python, serialize_many_python
 )
@@ -48,8 +48,7 @@ class AssessmentToExerciseLink(models.Model):
             )
             return q["max_score"]
 
-        old_sheet = get_archived_instances(self.sheet, self.revision)
-        bullets = old_sheet["assessmentbullet_set"]
+        bullets = get_archived_field(self.sheet, self.revision, "assessmentbullet", "sheet")
         return sum(bullet.point_value for bullet in bullets)
 
     def export(self, instance, export_target):
@@ -177,10 +176,10 @@ def freeze_context_links(instance, freeze_to):
 
 def get_import_list():
     return [
-        AssessmentSheet,
-        AssessmentSection,
-        AssessmentBullet,
-        AssessmentToExerciseLink,
+        (AssessmentSheet, True),
+        (AssessmentSection, False),
+        (AssessmentBullet, False),
+        (AssessmentToExerciseLink, False),
     ]
 
 def delete_orphan_references(content, instance):

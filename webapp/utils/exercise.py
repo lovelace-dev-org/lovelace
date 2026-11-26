@@ -6,7 +6,7 @@ from django.template import loader
 from django.urls import reverse
 
 from courses import markupparser
-from utils.archive import get_single_archived, get_archived_instances
+from utils.archive import get_single_archived, load_revision
 from utils.files import get_file_contents_b64
 import courses.models as cm
 
@@ -23,14 +23,25 @@ LINT_E = 13  # 13
 logger = logging.getLogger(__name__)
 
 
-# NOTE: the amount of reverts caused by this is disgusting.
 def file_upload_payload(exercise, student_files, instance, revision=None):
     payload = {"resources": {"files_to_check": {}, "checker_files": {}}, "tests": []}
+    rev_m2m = {}
     if revision is not None:
-        archived = get_archived_instances(exercise, revision)
-        exercise = archived["self"]
-        tests = archived["fileexercisetest_set"]
-        instance_file_links = archived["instanceincludefiletoexerciselink_set"]
+        archived = load_revision(revision)
+        tests = []
+        exercise = [
+            # Checking both ways to address the exercise model itself
+            obj.object for obj in archived["fileuploadexercise"] + archived["contentpage"]
+            if obj.object.pk == exercise.pk
+        ][0]
+        for obj in archived["fileexercisetest"]:
+            if obj.object.exercise == exercise:
+                tests.append(obj.object)
+                rev_m2m[obj.object.pk] = obj.m2m_data
+        instance_file_links = [
+            obj.object for obj in archived["instanceincludefiletoexerciselink"]
+            if obj.object.exercise == exercise
+        ]
         # MONKEY PATCH FOR BROKEN ARCHIVED EXERCISES
         if not instance_file_links:
             instance_file_links = exercise.instanceincludefiletoexerciselink_set.get_queryset()
@@ -57,28 +68,33 @@ def file_upload_payload(exercise, student_files, instance, revision=None):
             "name": test.name,
         }
         if revision is not None:
-            archived = get_archived_instances(test, revision)
-            test = archived["self"]
-            stages = archived["fileexerciseteststage_set"]
-            required_files = archived["required_files"]
-            required_instance_files = archived["required_instance_files"]
+            stages = [
+                obj.object for obj in archived["fileexerciseteststage"]
+                if obj.object.test == test
+            ]
+            required_files = [
+                obj.object for obj in archived["fileexercisetestincludefile"]
+                if obj.object.pk in rev_m2m[test.pk]["required_files"]
+            ]
+            required_instance_files = rev_m2m[test.pk]["required_instance_files"]
         else:
             stages = test.fileexerciseteststage_set.get_queryset()
             required_files = test.required_files.all()
-            required_instance_files = test.required_instance_files.all()
+            required_instance_files = test.required_instance_files.all().values_list("id", flat=True)
 
         for req_file in required_files:
             all_required_exercise.add(req_file)
             test_payload["required_files"].append(f"ex-{req_file.id}")
-        for req_file in required_instance_files:
-            all_required_instance.add(req_file.id)
-            test_payload["required_files"].append(f"in-{req_file.id}")
+        for req_file_id in required_instance_files:
+            all_required_instance.add(req_file_id)
+            test_payload["required_files"].append(f"in-{req_file_id}")
 
         for stage in stages:
             if revision is not None:
-                archived = get_archived_instances(stage, revision)
-                stage = archived["self"]
-                commands = archived["fileexercisetestcommand_set"]
+                commands = [
+                    obj.object for obj in archived["fileexercisetestcommand"]
+                    if obj.object.stage == stage
+                ]
             else:
                 commands = stage.fileexercisetestcommand_set.all()
 
@@ -109,11 +125,19 @@ def file_upload_payload(exercise, student_files, instance, revision=None):
         payload["tests"].append(test_payload)
 
     for ex_file in all_required_exercise:
+        if revision is not None:
+            settings = [
+                obj.object for obj in archived["includefilesettings"]
+                if obj.object.pk == ex_file.file_settings.pk
+            ][0]
+        else:
+            settings = ex_file.file_settings
+
         payload["resources"]["checker_files"][f"ex-{ex_file.id}"] = {
             "content": get_file_contents_b64(ex_file),
-            "purpose": ex_file.file_settings.purpose,
-            "name": ex_file.file_settings.name,
-            "chmod": ex_file.file_settings.chmod_settings,
+            "purpose": settings.purpose,
+            "name": settings.name,
+            "chmod": settings.chmod_settings,
         }
 
     instance_links = instance.instanceincludefiletoinstancelink_set.get_queryset()
@@ -121,15 +145,20 @@ def file_upload_payload(exercise, student_files, instance, revision=None):
         ii_link = instance_links.get(include_file=if_link.include_file)
         if ii_link.revision is not None:
             i_file = get_single_archived(if_link.include_file, ii_link.revision)
+            settings = [
+                obj.object for obj in archived["includefilesettings"]
+                if obj.object.pk == if_link.file_settings.pk
+            ][0]
         else:
             i_file = if_link.include_file
+            settings = if_link.file_settings
 
         if i_file.id in all_required_instance:
             payload["resources"]["checker_files"][f"in-{i_file.id}"] = {
                 "content": get_file_contents_b64(i_file),
-                "purpose": if_link.file_settings.purpose,
-                "name": if_link.file_settings.name,
-                "chmod": if_link.file_settings.chmod_settings,
+                "purpose": settings.purpose,
+                "name": settings.name,
+                "chmod": settings.chmod_settings,
             }
 
     logger.debug(json.dumps(payload, indent=4))

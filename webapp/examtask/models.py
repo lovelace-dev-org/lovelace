@@ -424,7 +424,6 @@ def clone_models(old_instance, new_instance):
 
 def get_import_list():
     return [
-        ExamTask,
-        ExamTaskSettings,
-        ExamTaskToExerciseLink
+        (ExamTaskSettings, False),
+        (ExamTaskToExerciseLink, False),
     ]

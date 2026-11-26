@@ -4,65 +4,51 @@ from collections import defaultdict
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models, transaction
 from django.db.models.query import QuerySet
-from reversion.models import Version
+from reversion.models import Version, Revision
 from reversion import revisions
 import reversion
 
 
-class CancelRevert(Exception):
+def load_revision(revision_id):
     """
-    An exception used to cause a rollback after reading data from the
-    reverted database state.
-    """
+    Loads revisioned data into a dictionary, grouped by model. Uses model name in lowercase
+    as dictionary keys. Each version in the revision is grouped into the corresponding model key
+    by adding it to a list. The object added to the list is a DeserializedObject. This has two
+    attributes of note:
+    # object - this contains the deserialized object, as an instance of the model class
+    # m2m_data - this contains lists of M2M relations for the object as IDs
 
+    Since the data is never loaded into the database, the code using this function is responsible
+    for reconstructing relationships between the returned objects using back references and m2m data
+    as needed.
 
-# TODO: add support to use prefetch_related on followed sets.
-def get_archived_instances(main_obj, revision_id):
-    """
-    Gets archived instances of a model and any models listed in its follow
-    options. This approach is modeled after how reversion's version history
-    admin fetches history information: it reverts the database to a given
-    revision, reads all there model instances into memory, and finally causes a
-    rollback to restore the database to the most recent state.
-
-    Returns a dictionary that contains each related set as a list (using the
-    set's attribute name as the key), and the archived version of the parent
-    object (using "self" as the key)
+    It is possible for a revision to contain versions of unrelated objects if they have been saved
+    together. The best practice when loading revisions is to filter through the results and only
+    use ones that are referenced in the use context.
     """
 
+    revision = Revision.objects.get(id=revision_id)
     by_model = defaultdict(list)
-    version = Version.objects.get_for_object(main_obj).get(revision=revision_id)
-    try:
-        with transaction.atomic(using=version.db):
-            version.revision.revert(delete=True)
-            by_model["self"] = version._object_version.object
-            follow = revisions._get_options(main_obj).follow
-            for field in follow:
-                try:
-                    follow_obj = getattr(main_obj, field)
-                except ObjectDoesNotExist:
-                    by_model[field] = None
-                    continue
-                if isinstance(follow_obj, models.Model):
-                    by_model[field] = follow_obj
-                elif isinstance(follow_obj, (models.Manager, QuerySet)):
-                    by_model[field] = list(follow_obj.get_queryset().all())
-            raise CancelRevert
-    except CancelRevert:
-        pass
+    for ver in revision.version_set.get_queryset():
+        ver_obj = ver._object_version
+        by_model[ver_obj.object._meta.model_name].append(ver_obj)
 
     return by_model
 
-
-def get_archived_field(main_obj, revision_id, field):
+def get_archived_field(main_obj, revision_id, model_name, backref):
     """
     Convenience function to get archived contents for one field. The field can
     be any _set attribute from the parent object's follow options, or "self" to
     get archived copy of the object itself.
     """
 
-    archive_copy = get_archived_instances(main_obj, revision_id)
-    return archive_copy[field]
+    revision_models = load_revision(revision_id)
+    result = []
+    for obj in revision_models[model_name]:
+        if getattr(obj.object, backref, None) == main_obj:
+            result.append(obj.object)
+
+    return result
 
 
 def get_single_archived(model_instance, revision_id):

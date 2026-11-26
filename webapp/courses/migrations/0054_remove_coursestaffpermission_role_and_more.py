@@ -21,12 +21,12 @@ class Migration(migrations.Migration):
         ),
         migrations.AddField(
             model_name='coursestaffpermission',
-            name='permit_edit_material',
+            name='permit_edit_content',
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
             model_name='coursestaffpermission',
-            name='permit_evaluate',
+            name='permit_evaluation',
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(

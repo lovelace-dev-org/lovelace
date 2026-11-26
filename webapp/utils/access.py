@@ -177,7 +177,7 @@ def ensure_enrolled_or_permission(attr):
     def decorator(function):
 
         @wraps(function)
-        def wrap(request, user, course, instance, *args, **kwargs):
+        def wrap(request, course, instance, *args, **kwargs):
             try:
                 if cm.CourseEnrollment.objects.get(
                     instance=instance, student=request.user
@@ -211,7 +211,7 @@ def ensure_owner_or_permission(attr):
                 return function(request, user, course, instance, *args, **kwargs)
             if permission := get_staff_role(request.user, instance):
                 if getattr(permission, attr):
-                    return function(request, course, instance, *args, **kwargs)
+                    return function(request, user, course, instance, *args, **kwargs)
             return HttpResponseForbidden(_("This view is limited to course staff."))
         return wrap
     return decorator

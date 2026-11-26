@@ -498,7 +498,7 @@ class CourseInstance(models.Model):
 
     def set_default_responsible(self):
         responsible = self.course.main_responsible
-        permission, __ = CourseStaffPermission.get_or_create(
+        permission, __ = CourseStaffPermission.objects.get_or_create(
             instance=self,
             user=responsible,
             start_time=datetime.datetime.now(),
@@ -826,10 +826,10 @@ class CourseStaffPermission(models.Model):
     permit_management = models.BooleanField(default=False)
     permit_view_answers = models.BooleanField(default=False)
     permit_submit_answer = models.BooleanField(default=False)
-    permit_edit_material = models.BooleanField(default=False)
+    permit_edit_content = models.BooleanField(default=False)
     permit_edit_instance = models.BooleanField(default=False)
     permit_grading = models.BooleanField(default=False)
-    permit_evaluate = models.BooleanField(default=False)
+    permit_evaluation = models.BooleanField(default=False)
     permit_messages = models.BooleanField(default=False)
     permit_groups = models.BooleanField(default=False)
     permit_feedback = models.BooleanField(default=False)
@@ -2355,7 +2355,7 @@ class MultipleChoiceExercise(ContentPage):
         if revision is None:
             choices = self.multiplechoiceexerciseanswer_set.get_queryset().order_by("ordinal")
         else:
-            choices = get_archived_field(self, revision, "multiplechoiceexerciseanswer_set")
+            choices = get_archived_field(self, revision, "multiplechoiceexerciseanswer", "exercise")
             choices.sort(key=lambda c: c.ordinal or c.id)
         return choices
 
@@ -2459,7 +2459,7 @@ class CheckboxExercise(ContentPage):
         if revision is None:
             choices = self.checkboxexerciseanswer_set.get_queryset().order_by("ordinal")
         else:
-            choices = get_archived_field(self, revision, "checkboxexerciseanswer_set")
+            choices = get_archived_field(self, revision, "checkboxexerciseanswer", "exercise")
             choices.sort(key=lambda c: c.ordinal or c.id)
         return choices
 
@@ -2583,7 +2583,7 @@ class TextfieldExercise(ContentPage):
         if revision is None:
             choices = self.textfieldexerciseanswer_set.get_queryset()
         else:
-            choices = get_archived_field(self, revision, "textfieldexerciseanswer_set")
+            choices = get_archived_field(self, revision, "textfieldexerciseanswer", "exercise")
         return choices
 
     def get_rendered_content(self, context):
@@ -4218,35 +4218,35 @@ ContentPage.register_content_type(
 
 def get_import_list():
     return [
-        Course,
-        CourseInstance,
-        GradeThreshold,
-        Term,
-        TermAlias,
-        TermLink,
-        TermTab,
-        TermTag,
-        CourseMedia,
-        File,
-        Image,
-        VideoLink,
-        InstanceIncludeFile,
-        ContentPage,
-        CheckboxExerciseAnswer,
-        MultipleChoiceExerciseAnswer,
-        TextfieldExerciseAnswer,
-        TextfieldWidgetSettings,
-        FileExerciseSettings,
-        IncludeFileSettings,
-        FileExerciseTestIncludeFile,
-        FileExerciseTest,
-        FileExerciseTestStage,
-        FileExerciseTestCommand,
-        FileExerciseTestExpectedOutput,
-        ContentGraph,
-        EmbeddedLink,
-        CourseMediaLink,
-        InstanceIncludeFileToInstanceLink,
-        InstanceIncludeFileToExerciseLink,
-        TermToInstanceLink,
+        (Course, False),
+        (CourseInstance, False),
+        (GradeThreshold, False),
+        (Term, True),
+        (TermAlias, False),
+        (TermLink, False),
+        (TermTab, False),
+        (TermTag, False),
+        (CourseMedia, True),
+        (File, False),
+        (Image, False),
+        (VideoLink, False),
+        (InstanceIncludeFile, True),
+        (ContentPage, True),
+        (CheckboxExerciseAnswer, False),
+        (MultipleChoiceExerciseAnswer, False),
+        (TextfieldExerciseAnswer, False),
+        (TextfieldWidgetSettings, True),
+        (FileExerciseSettings, False),
+        (IncludeFileSettings, False),
+        (FileExerciseTestIncludeFile, False),
+        (FileExerciseTest, False),
+        (FileExerciseTestStage, False),
+        (FileExerciseTestCommand, False),
+        (FileExerciseTestExpectedOutput, False),
+        (ContentGraph, False),
+        (EmbeddedLink, False),
+        (CourseMediaLink, False),
+        (InstanceIncludeFileToInstanceLink, False),
+        (InstanceIncludeFileToExerciseLink, False),
+        (TermToInstanceLink, False),
     ]

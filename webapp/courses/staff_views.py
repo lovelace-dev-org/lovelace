@@ -280,7 +280,7 @@ def edit_exam_window(request, course, instance):
         post_save_cb=post_save,
     )
 
-@ensure_permission("permit_edit_material")
+@ensure_permission("permit_edit_content")
 def regen_instance_cache(request, course, instance):
     if request.method == "POST":
         form = CacheRegenForm(request.POST)
@@ -310,7 +310,7 @@ def regen_instance_cache(request, course, instance):
     return HttpResponse(form_t.render(form_c, request))
 
 
-@ensure_permission("permit_edit_material")
+@ensure_permission("permit_edit_content")
 def termify(request, course, instance):
     form_kwargs = {
         "accessible_courses": accessible_courses(request.user).order_by("name"),

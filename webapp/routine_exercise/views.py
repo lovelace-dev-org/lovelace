@@ -22,6 +22,7 @@ from reversion import revisions as reversion
 
 from lovelace import plugins as lovelace_plugins
 from lovelace.celery import app as celery_app
+from lovelace.exceptions import ConfigurationError
 
 from courses import markupparser
 import courses.models as cm
@@ -30,6 +31,7 @@ import courses.tasks as rpc_tasks
 from routine_exercise.models import (
     RoutineExercise,
     RoutineExerciseAnswer,
+    RoutineExerciseBackendCommand,
     RoutineExerciseBackendFile,
     RoutineExerciseProgress,
     RoutineExerciseQuestion,
@@ -40,7 +42,7 @@ from routine_exercise.forms import BackendForm, CommandForm, TemplateForm
 
 from utils.access import ensure_enrolled_or_permission, ensure_permission, determine_access
 from utils.archive import (
-    find_version_with_filename, get_archived_instances, get_single_archived,
+    find_version_with_filename, get_single_archived, load_revision,
     squash_revisions
 )
 from utils.content import download_exercise_backend
@@ -126,19 +128,28 @@ def _routine_payload(user, instance, content, revision, progress, answer=None):
     }
 
     if revision is not None:
-        archived = get_archived_instances(content, revision)
-        backends = archived["routineexercisebackendfile_set"]
-        command = archived["routineexercisebackendcommand"]
+        archived = load_revision(revision)
+        backends = [
+            backend.object for backend in archived["routineexercisebackendfile"]
+            if backend.object.exercise == content
+        ]
+        try:
+            command = [
+                command.object for command in archived["routineexercisebackendcommand"]
+                if command.object.exercise == content
+            ][0]
+        except IndexError as e:
+            raise ConfigurationError(_("Command to run is not defined")) from e
     else:
         backends = content.routineexercisebackendfile_set.get_queryset()
-        command = content.routineexercisebackendcommand
+        try:
+            command = content.routineexercisebackendcommand
+        except RoutineExerciseBackendCommand.DoesNotExist as e:
+            raise ConfigurationError(_("Command to run is not defined")) from e
 
     payload["command"] = command.command
 
     for backend in backends:
-        if revision is not None:
-            backend = get_single_archived(backend, revision)
-
         payload["resources"]["backends"].append(
             {
                 "name": backend.filename,
@@ -207,7 +218,12 @@ def get_routine_question(request, course, instance, parent, content):
                 }
             )
 
-        payload = _routine_payload(request.user, instance, content, embed_link.revision, progress)
+        try:
+            payload = _routine_payload(request.user, instance, content, embed_link.revision, progress)
+        except ConfigurationError as e:
+            return JsonResponse({
+                "error": str(e)
+            })
         task = routine_tasks.generate_question.delay(payload)
         progress_url = reverse(
             "routine_exercise:task_progress",

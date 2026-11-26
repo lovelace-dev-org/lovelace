@@ -130,37 +130,6 @@ def get_siblings(content, parent, instance):
         embedlink__instance=instance,
     ).exclude(id=content.id)
 
-# Modified from reversion.models.Revision.revert
-# NOTE: Outdated, functions in utils.archive should be used.
-def get_archived_instances(main_obj, revision_id):
-    revision = Revision.objects.get(id=revision_id)
-    archived_objects = set()
-    for version in revision.version_set.iterator():
-        model = version._model
-        try:
-            archived_objects.add(model._default_manager.using(version.db).get(pk=version.object_id))
-        except model.DoesNotExist:
-            pass
-
-    by_model = defaultdict(list)
-    for obj in archived_objects:
-        by_model[obj.__class__.__name__].append(obj)
-
-    return by_model
-
-
-# NOTE: Outdated, functions in utils.archive should be used.
-def get_instance_revision(model_class, instance_id, revision):
-    instance_obj = model_class.objects.get(id=instance_id)
-    if revision is not None:
-        return (
-            Version.objects.get_for_object(instance_obj)
-            .get(revision=revision)
-            ._object_version.object
-        )
-    return instance_obj
-
-
 def get_parent_context(exercise, instance):
     return (
         cm.ContentGraph.objects.filter(content__embdedded_pages=exercise, instance=instance)
