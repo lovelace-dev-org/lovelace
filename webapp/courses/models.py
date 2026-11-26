@@ -941,11 +941,15 @@ class ContentGraph(models.Model):
     late_rule = models.CharField(
         verbose_name="Score reduction formula to use for late submissions",
         help_text=_(
-            r"Write a mathematical formula. Four placeholders are available.\n"
-            r"{q} is obtained score as quotient of max points.\n"
-            r"{p} is obtained raw points\n"
-            r"{m} is the task's max points\n"
-            r"{d} is the amount of days since deadline"
+            "Write a mathematical formula. Four placeholders are available.\n"
+            "* {q} is obtained score as quotient of max points.\n"
+            "* {p} is obtained raw points\n"
+            "* {m} is the task's max points\n"
+            "* {d} is the amount of days since deadline\n"
+            "\n"
+            "Examples:\n"
+            "Half points for late submissions:\n"
+            "{q} / 2\n"
         ),
         max_length=50,
         blank=True,
@@ -959,7 +963,10 @@ class ContentGraph(models.Model):
     )
     scoring_group = models.CharField(
         max_length=32,
-        help_text="Scoring group identifier, used for binding together mutually exclusive pages.",
+        help_text=(
+            "Scoring group identifier. If multiple pages have the same value in this field "
+            "the best score of those pages is included in grading and the others are ignored."
+        ),
         blank=True,
     )
     publish_date = models.DateTimeField(
