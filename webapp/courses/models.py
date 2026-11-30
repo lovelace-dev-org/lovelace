@@ -4149,7 +4149,7 @@ class UserMultipleChoiceExerciseAnswer(UserAnswer):
         return self.chosen_answer.correct
 
     def get_html_repr(self, context):
-        return self.chosen_answer
+        return str(self.chosen_answer)
 
 
 
