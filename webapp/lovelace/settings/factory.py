@@ -92,6 +92,7 @@ if os.getenv("LOVELACE_USE_SHIBBOLETH"):
         SHIBBOLETH_ATTRIBUTE_MAP = {
             "eppn": (True, "username"),
         }
+        CREATE_UNKNOWN_USER = False
     else:
         SHIBBOLETH_ATTRIBUTE_MAP = {
             "eppn": (True, "username"),
@@ -100,6 +101,7 @@ if os.getenv("LOVELACE_USE_SHIBBOLETH"):
             "mail": (True, "email"),
             "schacPersonalUniqueCode": (False, "student_id")
         }
+        CREATE_UNKNOWN_USER = True
     _SERVER_ADDR = f"https://{ALLOWED_HOSTS[0]}"
     LOGIN_URL = f"{_SERVER_ADDR}/Shibboleth.sso/Login"
 
