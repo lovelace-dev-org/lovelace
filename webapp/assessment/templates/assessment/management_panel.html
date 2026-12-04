@@ -13,15 +13,15 @@
        
     {% if sheet %}
 
-    <div class="expand-handle"
-         onclick="ase.update_exercise(event, this);"
-         title="{% trans 'Writes the assessment total point value as the exercise point value' %}"
-         data-url="{% url 'assessment:update_exercise_points' course instance parent exercise sheet %}"
-         data-csrf="{{ csrf_token }}"
-    >{% trans 'Update exercise points' %}</div>
-    
+        <div class="expand-handle"
+            onclick="ase.update_exercise(event, this);"
+            title="{% trans 'Writes the assessment total point value as the exercise point value' %}"
+            data-url="{% url 'assessment:update_exercise_points' course instance parent exercise sheet %}"
+            data-csrf="{{ csrf_token }}"
+        >{% trans 'Update exercise points' %}</div>
 
-    <hr class="hr-evenly-spaced">
+
+        <hr class="hr-evenly-spaced">
     
         <div class="assessment-edit-form">
             <h2 class="assessment-form-title">{{ sheet.title }}</h2>

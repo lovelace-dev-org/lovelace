@@ -193,7 +193,7 @@ def receive(request, instance, content, question):
 # |
 # v
 
-@ensure_permission("permit_edit_material")
+@ensure_permission("permit_edit_content")
 def feedback_management_panel(request, course, instance, content):
 
     questions = ContentFeedbackQuestion.objects.filter(origin=course).order_by("question")
@@ -208,7 +208,7 @@ def feedback_management_panel(request, course, instance, content):
     t = loader.get_template("feedback/feedback-management-panel.html")
     return HttpResponse(t.render(c, request))
 
-@ensure_permission("permit_edit_material")
+@ensure_permission("permit_edit_content")
 def edit_content_feedback(request, course, instance, content):
     return process_modelform(
         request,
@@ -218,7 +218,7 @@ def edit_content_feedback(request, course, instance, content):
         comment=f"Change {content.slug} feedback questions",
     )
 
-@ensure_permission("permit_edit_material")
+@ensure_permission("permit_edit_content")
 def create_feedback_question(request, course, instance):
     def post_save(question, form):
         question.origin = course
@@ -235,7 +235,7 @@ def create_feedback_question(request, course, instance):
         }
     )
 
-@ensure_permission("permit_edit_material")
+@ensure_permission("permit_edit_content")
 def edit_feedback_question(request, course, instance, question):
     form_cls = question.get_type_model().get_edit_form()
 
@@ -250,7 +250,7 @@ def edit_feedback_question(request, course, instance, question):
         }
     )
 
-@ensure_permission("permit_edit_material")
+@ensure_permission("permit_edit_content")
 def delete_feedback_question(request, course, instance, question):
     if request.method == "POST" and question.contentpage_set.get_queryset().exists():
         return JsonResponse(

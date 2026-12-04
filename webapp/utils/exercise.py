@@ -360,7 +360,7 @@ def update_completion(exercise, link, instance, user, evaluation, answer_date, o
             if quotient > completion.points or overwrite:
                 completion.points = quotient
 
-        if evaluation.get("manual", False):
+        if completion.state in ["correct", "incorrect"] and evaluation.get("manual", False):
             completion.state = "resubmitted"
 
         completion.save()
