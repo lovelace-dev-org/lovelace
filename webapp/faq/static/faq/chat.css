@@ -203,3 +203,16 @@ div.chat-message.teacher strong {
     border-radius: 10px;
     padding: 0 7px;
 }
+
+div.chat-message.deleted .chat-message-text {
+    font-style: italic;
+    color: #888;
+}
+
+div.chat-message.edited .chat-message-time::after {
+    content: " (edited)";
+}
+
+button.chat-message-reply-button + button.chat-message-reply-button {
+    margin-left: 10px;
+}
