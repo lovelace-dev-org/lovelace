@@ -109,30 +109,30 @@
 <!-- inside the FAQ sidebar.                                   -->
 <!-- ========================================================= -->
 
-    <div id="custom-chat-widget"
+    <div id="custom-chat-widget" class="chat-widget"
         data-room="{{ instance.slug }}-{{ exercise.slug }}"
-        data-ticket-url="{% url 'faq:get_chat_ticket' course instance exercise %}"
-        style="display: flex; flex-direction: column; height: 800px; max-height: 70vh; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; margin-top: 15px;">
+        data-ticket-url="{% url 'faq:get_chat_ticket' course instance exercise %}">
 
         <!-- Chat Header -->
-        <div style="background-color: #f1f1f1; padding: 10px; border-bottom: 1px solid #ccc; font-weight: bold; box-sizing: border-box;">
-            Course Chat
+        <div class="chat-widget-header">
+            {% trans 'Course Chat' %}
         </div>
 
         <!-- Chat Messages Area -->
-        <div id="chat-messages-container" style="flex-grow: 1; overflow-y: auto; padding: 10px; background-color: #fafafa; box-sizing: border-box;">
-            <p style="color: #888; font-size: 0.9em; text-align: center; margin: 0;">Start typing to ask a question...</p>
+        <div id="chat-messages-container" class="chat-widget-messages">
+            <p class="chat-widget-welcome">{% trans 'Start typing to ask a question...' %}</p>
         </div>
 
         <!-- Input Area -->
-        <div style="display: flex; padding: 10px; border-top: 1px solid #ccc; background-color: #fff; box-sizing: border-box; width: 100%;">
-            <input type="text" id="chat-input-field" placeholder="Type your message here..." style="flex-grow: 1; min-width: 0; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;">
-            <button id="chat-send-button" style="margin-left: 8px; padding: 8px 15px; cursor: pointer; background-color: #28a745; color: white; border: none; border-radius: 4px; flex-shrink: 0;">Send</button>
+        <div class="chat-widget-input-row">
+            <input type="text" id="chat-input-field" class="chat-widget-input" placeholder="{% trans 'Type your message here...' %}">
+            <button id="chat-send-button" class="chat-widget-send-button">{% trans 'Send' %}</button>
         </div>
 
         <!-- Community Guidelines Disclaimer -->
-        <div style="padding: 8px 10px; background-color: #f9f9f9; border-top: 1px solid #eee; font-size: 0.82em; color: #555; text-align: center; border-bottom-left-radius: 5px; border-bottom-right-radius: 5px; box-sizing: border-box;">
-            💡 <strong>Community Guidelines:</strong> Feel free to ask or answer questions! Your username will <strong>show up as a pseudonymous ID</strong> for privacy, but please ensure all messages are respectful and responsible.
+        <div class="chat-widget-guidelines">
+            💡 <strong>{% trans 'Community Guidelines:' %}</strong>
+            {% trans 'Feel free to ask or answer questions! Your username will show up as a pseudonymous ID for privacy, but please ensure all messages are respectful and responsible.' %}
         </div>
     </div>
     <!-- END CUSTOM CHAT BOX INTERFACE =========================== -->

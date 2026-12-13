@@ -21,6 +21,7 @@ from .chat_function import generate_random_student_id, handle_incoming_message
 from faq.models import FaqQuestion, FaqToInstanceLink
 from faq.forms import FaqQuestionForm
 from faq.utils import regenerate_content_cache, render_panel
+from courses.models import ContentGraph
 from utils.access import (
     ensure_staff,
     ensure_enrolled_or_staff,
@@ -126,12 +127,25 @@ def unlink_question(request, course, instance, exercise, hook):
 @ensure_staff
 def teacher_chat_dashboard(request, course, instance):
     """
-    Renders the central teacher dashboard. 
+    Renders the central teacher dashboard.
     Restricted to staff members only using the local @ensure_staff decorator.
+
+    Chat room names contain content slugs ("<instance>-<exercise>"); a
+    slug-to-name lookup of this instance's content lets the dashboard show
+    human-readable room labels.
     """
+    exercise_titles = {
+        slug: name
+        for slug, name
+        in ContentGraph.objects.filter(instance=instance)
+        .select_related("content")
+        .values_list("content__slug", "content__name")
+        if slug
+    }
     context = {
         'course': course,
         'instance': instance,
+        'exercise_titles': exercise_titles,
     }
     return render(request, 'faq/teacher_chat_dashboard.html', context)
 
@@ -175,7 +189,10 @@ def get_chat_ticket(request, course, instance, exercise):
         }, status=503)
 
     return JsonResponse({
-        "ticket": ticket_key
+        "ticket": ticket_key,
+        # The pseudonymous ID the chat backend assigns to this user's
+        # messages, so the browser can highlight its own messages locally.
+        "sender": student_id,
     })
 
 
