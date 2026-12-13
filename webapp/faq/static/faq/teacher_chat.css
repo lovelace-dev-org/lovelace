@@ -105,3 +105,20 @@ span.teacher-message-room {
 div.teacher-messages-feed .chat-message.reply {
     margin-left: 28px;
 }
+
+div.teacher-conversation .chat-widget-reply-bar {
+    margin: 0;
+}
+
+input.chat-widget-input:disabled,
+button.chat-widget-send-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+span.teacher-message-student {
+    font-weight: normal;
+    color: #42860e;
+    font-size: 0.85em;
+    margin-left: 6px;
+}

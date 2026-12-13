@@ -1,6 +1,6 @@
 // Teacher chat dashboard: connects to the chat backend's teacher feed
 // (ws/teachers/) with a one-use ticket and renders all room traffic of
-// the course instance, grouped by room, without replying.
+// the course instance, grouped by room, and lets teachers reply.
 (() => {
     // Keep in sync with chat.js CHAT_PORT until this becomes a setting.
     const CHAT_PORT = 8001;
@@ -19,6 +19,18 @@
         document.getElementById("teacher-exercise-titles").textContent
     );
 
+    const studentNames = JSON.parse(
+        document.getElementById("teacher-student-names").textContent
+    );
+    const input = document.getElementById("teacher-input");
+    const sendButton = document.getElementById("teacher-send-button");
+    const replyBar = document.getElementById("teacher-reply-bar");
+    const replyBarText = document.getElementById("teacher-reply-bar-text");
+    const replyCancel = document.getElementById("teacher-reply-cancel");
+
+    let activeSocket = null;
+    let chatUrl = "";
+    let replyTarget = null;
     let selectedRoom = ALL_ROOMS;
     // room name -> { item, unread }
     const roomItems = new Map();
@@ -82,6 +94,40 @@
             title.textContent = roomLabel(room);
         }
         applyRoomFilter();
+        clearReply();
+    }
+
+    function updateComposer() {
+        const room = replyTarget ? replyTarget.room : selectedRoom !== ALL_ROOMS;
+        const online = activeSocket !== null && activeSocket.readyState === WebSocket.OPEN;
+        input.disabled = sendButton.disabled = !room || !online;
+        replyBar.hidden = !replyTarget;
+        if (replyTarget) {
+            replyBarText.textContent = "Replying to " + replyTarget.sender + ": " + replyTarget.text;
+        }
+    }
+
+    function startReply(data) {
+        replyTarget = data;
+        updateComposer();
+        input.focus();
+    }
+
+    function clearReply() {
+        replyTarget = null;
+        updateComposer();
+    }
+
+    function send() {
+        const text = input.value.trim();
+        if (!text || input.disabled) return;
+        activeSocket.send(JSON.stringify({
+            room: replyTarget ? replyTarget.room : selectedRoom,
+            text,
+            parent: replyTarget ? replyTarget.id : null
+        }));
+        input.value = "";
+        clearReply();
     }
 
     function applyRoomFilter() {
@@ -96,6 +142,7 @@
     }
 
     function addMessage(data) {
+        if (seenMessages.has(data.id)) return;
         clearFeedNotice();
         const entry = getRoomItem(data.room);
         const wasNearBottom = isNearBottom();
@@ -104,9 +151,16 @@
         line.className = "chat-message";
         line.dataset.room = data.room;
         if (data.parent) line.classList.add("reply");
+        if (data.sender === "Teacher") line.classList.add("teacher");
 
         const name = document.createElement("strong");
         name.textContent = data.sender;
+        if (studentNames[data.sender]) {
+            const realName = document.createElement("span");
+            realName.className = "teacher-message-student";
+            realName.textContent = studentNames[data.sender];
+            name.append(realName);
+        }
         const time = document.createElement("span");
         time.className = "chat-message-time";
         time.textContent = formatTimestamp(data.time);
@@ -130,9 +184,21 @@
         }
 
         line.append(name, time, roomTag, text);
+        const replyButton = document.createElement("button");
+        replyButton.type = "button";
+        replyButton.className = "chat-message-reply-button";
+        replyButton.textContent = "↩ Reply";
+        replyButton.addEventListener("click", () => startReply(data));
+        line.append(replyButton);
         line.hidden = selectedRoom !== ALL_ROOMS && data.room !== selectedRoom;
-        feed.append(line);
-        seenMessages.set(data.id, { sender: data.sender, text: data.text });
+        const threadRoot = seenMessages.get(data.parent);
+        if (threadRoot) {
+            (threadRoot.last || threadRoot.line).after(line);
+            threadRoot.last = line;
+        } else {
+            feed.append(line);
+        }
+        seenMessages.set(data.id, { sender: data.sender, text: data.text, line });
 
         if (!line.hidden && wasNearBottom) {
             feed.scrollTop = feed.scrollHeight;
@@ -152,6 +218,7 @@
             throw new Error("Chat authentication failed");
         }
         const data = await response.json();
+        chatUrl = data.url;
         if (!data.ticket) {
             throw new Error("Missing chat ticket");
         }
@@ -183,13 +250,22 @@
 
         const protocol = location.protocol === "https:" ? "wss" : "ws";
         const socket = new WebSocket(
-            `${protocol}://${location.hostname}:${CHAT_PORT}/ws/teachers/?ticket=${encodeURIComponent(ticket)}`
+            `${chatUrl || `${protocol}://${location.hostname}:${CHAT_PORT}`}/ws/teachers/?ticket=${encodeURIComponent(ticket)}`
         );
+        activeSocket = socket;
+        socket.addEventListener("open", updateComposer);
+        socket.addEventListener("close", updateComposer);
 
         socket.onopen = clearFeedNotice;
         socket.onmessage = (event) => addMessage(JSON.parse(event.data));
         socket.onclose = showDisconnected;
     }
+
+    sendButton.addEventListener("click", send);
+    input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") send();
+    });
+    replyCancel.addEventListener("click", clearReply);
 
     for (const item of roomList.querySelectorAll(".teacher-room-item")) {
         const badge = document.createElement("span");
