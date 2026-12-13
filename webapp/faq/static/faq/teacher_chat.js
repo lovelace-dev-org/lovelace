@@ -31,6 +31,7 @@
     let activeSocket = null;
     let chatUrl = "";
     let replyTarget = null;
+    let editTarget = null;
     let selectedRoom = ALL_ROOMS;
     // room name -> { item, unread }
     const roomItems = new Map();
@@ -98,30 +99,72 @@
     }
 
     function updateComposer() {
-        const room = replyTarget ? replyTarget.room : selectedRoom !== ALL_ROOMS;
+        const target = editTarget || replyTarget;
+        const room = target ? target.room : selectedRoom !== ALL_ROOMS;
         const online = activeSocket !== null && activeSocket.readyState === WebSocket.OPEN;
         input.disabled = sendButton.disabled = !room || !online;
-        replyBar.hidden = !replyTarget;
-        if (replyTarget) {
+        replyBar.hidden = !target;
+        if (editTarget) {
+            replyBarText.textContent = "Editing Teacher message";
+        } else if (replyTarget) {
             replyBarText.textContent = "Replying to " + replyTarget.sender + ": " + replyTarget.text;
         }
     }
 
     function startReply(data) {
-        replyTarget = data;
+        editTarget = null;
+        replyTarget = { ...data, text: seenMessages.get(data.id).text };
         updateComposer();
         input.focus();
     }
 
+    function startEdit(id) {
+        const entry = seenMessages.get(id);
+        replyTarget = null;
+        editTarget = { id, room: entry.room };
+        updateComposer();
+        input.value = entry.text;
+        input.focus();
+    }
+
+    function deleteMessage(id) {
+        if (activeSocket && activeSocket.readyState === WebSocket.OPEN && confirm("Delete this message?")) {
+            activeSocket.send(JSON.stringify({ action: "delete", id }));
+        }
+    }
+
     function clearReply() {
         replyTarget = null;
+        editTarget = null;
         updateComposer();
+    }
+
+    function excerpt(text) {
+        return text.length > 60 ? text.slice(0, 60) + "…" : text;
+    }
+
+    function showChange(entry, data) {
+        entry.text = data.deleted ? "Message deleted" : data.text;
+        entry.line.querySelector(".chat-message-text").textContent = entry.text;
+        feed.querySelectorAll(`[data-root="${data.id}"]`).forEach((context) => {
+            context.textContent = "↩ in reply to " + data.sender + ": " + excerpt(entry.text);
+        });
+        entry.line.classList.toggle("deleted", data.deleted);
+        entry.line.classList.toggle("edited", data.edited && !data.deleted);
+        if (data.deleted) {
+            entry.line.querySelectorAll("button").forEach((button) => button.remove());
+            if ([editTarget, replyTarget].some((target) => target && target.id === data.id)) clearReply();
+        }
     }
 
     function send() {
         const text = input.value.trim();
         if (!text || input.disabled) return;
-        activeSocket.send(JSON.stringify({
+        activeSocket.send(JSON.stringify(editTarget ? {
+            action: "edit",
+            id: editTarget.id,
+            text
+        } : {
             room: replyTarget ? replyTarget.room : selectedRoom,
             text,
             parent: replyTarget ? replyTarget.id : null
@@ -142,7 +185,10 @@
     }
 
     function addMessage(data) {
-        if (seenMessages.has(data.id)) return;
+        if (seenMessages.has(data.id)) {
+            showChange(seenMessages.get(data.id), data);
+            return;
+        }
         clearFeedNotice();
         const entry = getRoomItem(data.room);
         const wasNearBottom = isNearBottom();
@@ -168,6 +214,7 @@
         roomTag.className = "teacher-message-room";
         roomTag.textContent = roomLabel(data.room);
         const text = document.createElement("div");
+        text.className = "chat-message-text";
         text.textContent = data.text;
 
         if (data.parent) {
@@ -175,6 +222,7 @@
             if (rootMessage) {
                 const context = document.createElement("div");
                 context.className = "chat-message-reply-context";
+                context.dataset.root = data.parent;
                 const excerpt = rootMessage.text.length > 60
                     ? rootMessage.text.slice(0, 60) + "…"
                     : rootMessage.text;
@@ -190,6 +238,20 @@
         replyButton.textContent = "↩ Reply";
         replyButton.addEventListener("click", () => startReply(data));
         line.append(replyButton);
+        if (data.sender === "Teacher") {
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.className = "chat-message-reply-button";
+            editButton.textContent = "Edit";
+            editButton.addEventListener("click", () => startEdit(data.id));
+            line.append(editButton);
+        }
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.className = "chat-message-reply-button";
+        deleteButton.textContent = "Delete";
+        deleteButton.addEventListener("click", () => deleteMessage(data.id));
+        line.append(deleteButton);
         line.hidden = selectedRoom !== ALL_ROOMS && data.room !== selectedRoom;
         const threadRoot = seenMessages.get(data.parent);
         if (threadRoot) {
@@ -198,7 +260,8 @@
         } else {
             feed.append(line);
         }
-        seenMessages.set(data.id, { sender: data.sender, text: data.text, line });
+        seenMessages.set(data.id, { sender: data.sender, text: data.text, line, room: data.room });
+        showChange(seenMessages.get(data.id), data);
 
         if (!line.hidden && wasNearBottom) {
             feed.scrollTop = feed.scrollHeight;
