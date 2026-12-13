@@ -13,6 +13,7 @@
 <body>
 
     {{ exercise_titles|json_script:"teacher-exercise-titles" }}
+    {{ student_names|json_script:"teacher-student-names" }} 
 
     <div id="teacher-chat-root" class="teacher-chat-root"
         data-instance-slug="{{ instance.slug }}"
@@ -35,6 +36,14 @@
             </header>
             <div id="teacher-messages-feed" class="teacher-messages-feed">
                 <p class="chat-widget-notice">{% trans 'Connecting to the chat feed...' %}</p>
+            </div>
+            <div id="teacher-reply-bar" class="chat-widget-reply-bar" hidden>
+                <span id="teacher-reply-bar-text"></span>
+                <button type="button" id="teacher-reply-cancel" class="chat-widget-reply-cancel" title="{% trans 'Cancel reply' %}">&times;</button>
+            </div>
+            <div class="chat-widget-input-row">
+                <input type="text" id="teacher-input" class="chat-widget-input" maxlength="2000" placeholder="{% trans 'Select a room or press Reply on a message' %}" disabled>
+                <button type="button" id="teacher-send-button" class="chat-widget-send-button" disabled>{% trans 'Send' %}</button>
             </div>
         </main>
 

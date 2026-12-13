@@ -325,6 +325,7 @@ SECRET_KEY = os.environ["LOVELACE_SECRET_KEY"]
 
 # Secret key for generating pseudonymous chat student IDs
 CHAT_HMAC_SECRET = os.environ.get("CHAT_HMAC_SECRET")
+CHAT_WS_URL = os.environ.get("CHAT_WS_URL", "").rstrip("/")
 
 
 

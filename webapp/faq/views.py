@@ -21,7 +21,7 @@ from .chat_function import generate_random_student_id, handle_incoming_message
 from faq.models import FaqQuestion, FaqToInstanceLink
 from faq.forms import FaqQuestionForm
 from faq.utils import regenerate_content_cache, render_panel
-from courses.models import ContentGraph
+from courses.models import ContentGraph, CourseEnrollment, EmbeddedLink
 from utils.access import (
     ensure_staff,
     ensure_enrolled_or_staff,
@@ -124,6 +124,23 @@ def unlink_question(request, course, instance, exercise, hook):
 # =====================================================================
 # TEACHER CHAT DASHBOARD VIEW
 # =====================================================================
+def chat_student_names(viewer, instance):
+    users = {
+        enrollment.student
+        for enrollment in CourseEnrollment.objects.filter(instance=instance)
+        .select_related("student")
+    }
+    if instance.course.staff_group:
+        users.update(instance.course.staff_group.user_set.all())
+    if instance.course.main_responsible:
+        users.add(instance.course.main_responsible)
+    users.add(viewer)
+    return {
+        generate_random_student_id(user.id, instance.id): user.username
+        for user in users
+    }
+
+
 @ensure_staff
 def teacher_chat_dashboard(request, course, instance):
     """
@@ -142,10 +159,21 @@ def teacher_chat_dashboard(request, course, instance):
         .values_list("content__slug", "content__name")
         if slug
     }
+    exercise_titles.update(
+        (slug, name)
+        for slug, name
+        in EmbeddedLink.objects.filter(instance=instance)
+        .values_list("embedded_page__slug", "embedded_page__name")
+        if slug
+    )
+    student_names = {}
+    if settings.CHAT_HMAC_SECRET:
+        student_names = chat_student_names(request.user, instance)
     context = {
         'course': course,
         'instance': instance,
         'exercise_titles': exercise_titles,
+        'student_names': student_names,
     }
     return render(request, 'faq/teacher_chat_dashboard.html', context)
 
@@ -193,6 +221,7 @@ def get_chat_ticket(request, course, instance, exercise):
         # The pseudonymous ID the chat backend assigns to this user's
         # messages, so the browser can highlight its own messages locally.
         "sender": student_id,
+        "url": settings.CHAT_WS_URL,
     })
 
 
@@ -227,5 +256,6 @@ def get_teacher_chat_ticket(request, course, instance):
         }, status=503)
 
     return JsonResponse({
-        "ticket": ticket_key
+        "ticket": ticket_key,
+        "url": settings.CHAT_WS_URL,
     })

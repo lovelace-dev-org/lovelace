@@ -196,3 +196,10 @@ span.chat-message-time {
     font-size: 0.85em;
     margin-left: 6px;
 }
+
+div.chat-message.teacher strong {
+    background-color: #4CAF50;
+    color: #fff;
+    border-radius: 10px;
+    padding: 0 7px;
+}

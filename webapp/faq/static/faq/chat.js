@@ -68,6 +68,9 @@
         if (ownSender && message.sender === ownSender) {
             line.classList.add("own");
         }
+        if (message.sender === "Teacher") {
+            line.classList.add("teacher");
+        }
         const name = document.createElement("strong");
         name.textContent = message.sender;
         const time = document.createElement("span");
@@ -109,7 +112,13 @@
             }));
         });
         line.append(name, time, text, replyButton);
-        container.append(line);
+        const threadRoot = threadIndex.get(message.parent);
+        if (threadRoot) {
+            (threadRoot.last || threadRoot.line).after(line);
+            threadRoot.last = line;
+        } else {
+            container.append(line);
+        }
         threadIndex.set(message.id, { message, line });
         if (wasNearBottom) {
             container.scrollTop = container.scrollHeight;
@@ -156,6 +165,7 @@
         });
 
         let ticket;
+        let chatUrl;
         ownSender = null;
 
         // Reply state: which message the next send will answer to.
@@ -203,6 +213,7 @@
             const data = await response.json();
             ticket = data.ticket;
             ownSender = data.sender || null;
+            chatUrl = data.url;
 
             if (!ticket) {
                 throw new Error("Missing chat ticket");
@@ -213,7 +224,7 @@
         }
 
         const socket = new WebSocket(
-            `${protocol}://${location.hostname}:${CHAT_PORT}/ws/chat/${room}/?ticket=${encodeURIComponent(ticket)}`
+            `${chatUrl || `${protocol}://${location.hostname}:${CHAT_PORT}`}/ws/chat/${room}/?ticket=${encodeURIComponent(ticket)}`
         );
 
         socket.onmessage = (event) => addMessage(widget, JSON.parse(event.data));
