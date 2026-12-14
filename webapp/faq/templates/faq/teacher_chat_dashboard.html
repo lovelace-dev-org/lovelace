@@ -13,10 +13,13 @@
 <body>
 
     {{ exercise_titles|json_script:"teacher-exercise-titles" }}
+    {{ exercise_urls|json_script:"teacher-exercise-urls" }}
     {{ student_names|json_script:"teacher-student-names" }} 
 
     <div id="teacher-chat-root" class="teacher-chat-root"
         data-instance-slug="{{ instance.slug }}"
+        data-course-name="{{ course.name }}"
+        data-instance-name="{{ instance.name }}"
         data-ticket-url="{% url 'faq:get_teacher_chat_ticket' course instance %}">
 
         <!-- LEFT SIDEBAR: ROOM LIST WITH UNREAD BADGES -->

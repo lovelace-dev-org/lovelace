@@ -91,15 +91,35 @@ div.teacher-messages-feed .chat-message {
     margin-bottom: 12px;
 }
 
-span.teacher-message-room {
-    display: inline-block;
-    background-color: #edf2f7;
-    color: #555;
-    border-radius: 8px;
-    padding: 1px 8px;
-    font-size: 0.75em;
-    margin-left: 6px;
+.teacher-message-room {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 0.8em;
+    margin: 4px 0 8px;
+    color: #444;
 }
+
+.teacher-message-course {
+    font-size: 0.9em;
+    color: #555;
+}
+
+.teacher-message-room-link {
+    color: #333;
+    font-weight: 500;
+}
+
+a.teacher-message-room-link {
+    color: #245caa;
+    text-decoration: underline;
+}
+
+a.teacher-message-room-link:hover {
+    color: #163d75;
+}
+
 
 /* Own-side (teacher) feed auto-scrolls only near the bottom */
 div.teacher-messages-feed .chat-message.reply {
@@ -117,8 +137,47 @@ button.chat-widget-send-button:disabled {
 }
 
 span.teacher-message-student {
-    font-weight: normal;
-    color: #42860e;
+    font-weight: 500;
+    color: #444;
     font-size: 0.85em;
     margin-left: 6px;
+}
+
+
+
+/* Teacher dashboard readability and action styles */
+
+.teacher-messages-feed span.chat-message-time {
+    color: #555;
+}
+
+.teacher-messages-feed div.chat-message-reply-context {
+    color: #444;
+    cursor: default;
+}
+
+.teacher-messages-feed div.chat-message-reply-context:hover {
+    text-decoration: none;
+}
+
+.teacher-messages-feed button.chat-message-reply-button {
+    color: #245caa;
+    font-weight: 600;
+    font-size: 0.8em;
+}
+
+.teacher-messages-feed button.chat-message-reply-button:hover {
+    text-decoration: underline;
+}
+
+.teacher-messages-feed button.chat-message-delete-button {
+    color: #b42318;
+}
+
+.teacher-messages-feed div.chat-message.teacher strong {
+    background-color: #28663e;
+}
+
+.teacher-messages-feed div.chat-message.deleted .chat-message-text {
+    color: #555;
 }
