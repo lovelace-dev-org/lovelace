@@ -19,6 +19,14 @@
         document.getElementById("teacher-exercise-titles").textContent
     );
 
+    const exerciseUrls = JSON.parse(
+        document.getElementById("teacher-exercise-urls").textContent
+    );
+
+    const courseName = root.dataset.courseName;
+    const instanceName = root.dataset.instanceName;
+
+
     const studentNames = JSON.parse(
         document.getElementById("teacher-student-names").textContent
     );
@@ -55,6 +63,17 @@
             : room;
         return exerciseTitles[exercise] || exercise;
     }
+
+    function roomUrl(room) {
+    const exercise = room.startsWith(instanceSlug + "-")
+        ? room.slice(instanceSlug.length + 1)
+        : room;
+
+    return Object.hasOwn(exerciseUrls, exercise)
+        ? exerciseUrls[exercise]
+        : null;
+    }
+
 
     function isNearBottom() {
         return feed.scrollHeight - feed.scrollTop - feed.clientHeight <= SCROLL_SNAP_THRESHOLD_PX;
@@ -210,9 +229,25 @@
         const time = document.createElement("span");
         time.className = "chat-message-time";
         time.textContent = formatTimestamp(data.time);
-        const roomTag = document.createElement("span");
+        const roomTag = document.createElement("div");
         roomTag.className = "teacher-message-room";
-        roomTag.textContent = roomLabel(data.room);
+
+        const courseTag = document.createElement("div");
+        courseTag.className = "teacher-message-course";
+        courseTag.textContent = `${courseName} / ${instanceName}`;
+
+        const url = roomUrl(data.room);
+        const roomLink = document.createElement(url ? "a" : "span");
+        roomLink.className = "teacher-message-room-link";
+        roomLink.textContent = roomLabel(data.room);
+
+        if (url) {
+            roomLink.href = url;
+            roomLink.target = "_blank";
+            roomLink.rel = "noopener noreferrer";
+        }
+
+        roomTag.append(courseTag, roomLink);
         const text = document.createElement("div");
         text.className = "chat-message-text";
         text.textContent = data.text;
@@ -248,7 +283,7 @@
         }
         const deleteButton = document.createElement("button");
         deleteButton.type = "button";
-        deleteButton.className = "chat-message-reply-button";
+        deleteButton.className = "chat-message-reply-button chat-message-delete-button";
         deleteButton.textContent = "Delete";
         deleteButton.addEventListener("click", () => deleteMessage(data.id));
         line.append(deleteButton);

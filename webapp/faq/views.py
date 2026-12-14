@@ -1,5 +1,6 @@
 import secrets
 import reversion
+from django.urls import reverse
 
 from django.conf import settings
 from django.core.cache import caches
@@ -166,6 +167,36 @@ def teacher_chat_dashboard(request, course, instance):
         .values_list("embedded_page__slug", "embedded_page__name")
         if slug
     )
+    exercise_urls = {}
+
+    for node in ContentGraph.objects.filter(
+        instance=instance
+    ).select_related("content"):
+        if node.content and node.content.slug:
+            exercise_urls[node.content.slug] = reverse(
+                "courses:content",
+                kwargs={
+                    "course": course,
+                    "instance": instance,
+                    "content": node.content,
+                },
+            )
+
+    for link in EmbeddedLink.objects.filter(
+        instance=instance
+    ).select_related("parent", "embedded_page"):
+        exercise_urls.setdefault(
+            link.embedded_page.slug,
+            reverse(
+                "courses:content",
+                kwargs={
+                    "course": course,
+                    "instance": instance,
+                    "content": link.parent,
+                },
+            ),
+        )
+
     student_names = {}
     if settings.CHAT_HMAC_SECRET:
         student_names = chat_student_names(request.user, instance)
@@ -173,6 +204,7 @@ def teacher_chat_dashboard(request, course, instance):
         'course': course,
         'instance': instance,
         'exercise_titles': exercise_titles,
+        'exercise_urls': exercise_urls,
         'student_names': student_names,
     }
     return render(request, 'faq/teacher_chat_dashboard.html', context)
