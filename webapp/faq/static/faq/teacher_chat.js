@@ -6,6 +6,8 @@
     const CHAT_PORT = 8001;
     const SCROLL_SNAP_THRESHOLD_PX = 40;
     const ALL_ROOMS = "-";
+    const MAX_MESSAGE_LENGTH = 2000;
+    const LENGTH_WARNING_AT = 1800;
 
     const root = document.getElementById("teacher-chat-root");
     const ticketUrl = root.dataset.ticketUrl;
@@ -35,6 +37,7 @@
     const replyBar = document.getElementById("teacher-reply-bar");
     const replyBarText = document.getElementById("teacher-reply-bar-text");
     const replyCancel = document.getElementById("teacher-reply-cancel");
+    const lengthStatus = document.getElementById("teacher-length-status");
 
     let activeSocket = null;
     let chatUrl = "";
@@ -46,6 +49,18 @@
     // message id -> {sender, text} of already seen messages, used to show
     // the thread root a reply answers to (the backend flattens replies).
     const seenMessages = new Map();
+
+    function hiddenLabel(text) {
+        const label = document.createElement("span");
+        label.className = "chat-visually-hidden";
+        label.textContent = text;
+        return label;
+    }
+
+    function showUnread(entry) {
+        entry.badge.replaceChildren(hiddenLabel(", "), String(entry.unread), hiddenLabel(" new"));
+        entry.badge.hidden = false;
+    }
 
     function formatTimestamp(iso) {
         const time = new Date(iso);
@@ -93,7 +108,9 @@
             item.append(badge);
 
             item.addEventListener("click", () => selectRoom(room));
-            roomList.append(item);
+            const listItem = document.createElement("li");
+            listItem.append(item);
+            roomList.append(listItem);
             roomItems.set(room, { item, badge, unread: 0 });
         }
         return roomItems.get(room);
@@ -104,8 +121,11 @@
         for (const [name, entry] of roomItems) {
             entry.item.classList.toggle("active", name === room);
             if (name === room) {
+                entry.item.setAttribute("aria-current", "true");
                 entry.unread = 0;
                 entry.badge.hidden = true;
+            } else {
+                entry.item.removeAttribute("aria-current");
             }
         }
         if (room === ALL_ROOMS) {
@@ -130,6 +150,20 @@
         }
     }
 
+    function updateLengthStatus() {
+        const length = [...input.value.trim()].length;
+        lengthStatus.classList.toggle("error", length > MAX_MESSAGE_LENGTH);
+        if (length > MAX_MESSAGE_LENGTH) {
+            lengthStatus.textContent = "Message is too long (" + length + "/" + MAX_MESSAGE_LENGTH + " characters).";
+        } else if (length >= LENGTH_WARNING_AT) {
+            lengthStatus.textContent = length + "/" + MAX_MESSAGE_LENGTH + " characters";
+        } else {
+            lengthStatus.textContent = "";
+        }
+        lengthStatus.hidden = !lengthStatus.textContent;
+        return length <= MAX_MESSAGE_LENGTH;
+    }
+
     function startReply(data) {
         editTarget = null;
         replyTarget = { ...data, text: seenMessages.get(data.id).text };
@@ -143,6 +177,7 @@
         editTarget = { id, room: entry.room };
         updateComposer();
         input.value = entry.text;
+        updateLengthStatus();
         input.focus();
     }
 
@@ -179,6 +214,10 @@
     function send() {
         const text = input.value.trim();
         if (!text || input.disabled) return;
+        if (!updateLengthStatus()) {
+            input.focus();
+            return;
+        }
         activeSocket.send(JSON.stringify(editTarget ? {
             action: "edit",
             id: editTarget.id,
@@ -189,6 +228,7 @@
             parent: replyTarget ? replyTarget.id : null
         }));
         input.value = "";
+        updateLengthStatus();
         clearReply();
     }
 
@@ -223,23 +263,23 @@
         if (studentNames[data.sender]) {
             const realName = document.createElement("span");
             realName.className = "teacher-message-student";
-            realName.textContent = studentNames[data.sender];
+            realName.append(hiddenLabel(", user "), studentNames[data.sender]);
             name.append(realName);
         }
         const time = document.createElement("span");
         time.className = "chat-message-time";
-        time.textContent = formatTimestamp(data.time);
+        time.append(hiddenLabel(", sent "), formatTimestamp(data.time));
         const roomTag = document.createElement("div");
         roomTag.className = "teacher-message-room";
 
         const courseTag = document.createElement("div");
         courseTag.className = "teacher-message-course";
-        courseTag.textContent = `${courseName} / ${instanceName}`;
+        courseTag.append(hiddenLabel("Course: "), `${courseName} / ${instanceName}`);
 
         const url = roomUrl(data.room);
         const roomLink = document.createElement(url ? "a" : "span");
         roomLink.className = "teacher-message-room-link";
-        roomLink.textContent = roomLabel(data.room);
+        roomLink.append(hiddenLabel("Room: "), roomLabel(data.room));
 
         if (url) {
             roomLink.href = url;
@@ -302,8 +342,7 @@
             feed.scrollTop = feed.scrollHeight;
         } else if (line.hidden) {
             entry.unread += 1;
-            entry.badge.textContent = String(entry.unread);
-            entry.badge.hidden = false;
+            showUnread(entry);
         }
     }
 
@@ -359,7 +398,17 @@
         socket.onclose = showDisconnected;
     }
 
+    const courseSwitch = document.getElementById("teacher-course-switch");
+    if (courseSwitch) {
+        courseSwitch.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const target = document.getElementById("teacher-course-select").value;
+            if (target !== location.pathname) location.assign(target);
+        });
+    }
+
     sendButton.addEventListener("click", send);
+    input.addEventListener("input", updateLengthStatus);
     input.addEventListener("keydown", (event) => {
         if (event.key === "Enter") send();
     });

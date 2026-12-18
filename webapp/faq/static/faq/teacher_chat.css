@@ -25,16 +25,51 @@ aside.teacher-rooms {
     background-color: #fafbfc;
 }
 
-div.teacher-rooms-header {
+form.teacher-course-switch {
+    padding: 12px 16px;
+    border-bottom: 1px solid #e1e4e8;
+    font-size: 0.9em;
+}
+
+form.teacher-course-switch label {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: bold;
+}
+
+div.teacher-course-switch-row {
+    display: flex;
+    gap: 8px;
+}
+
+div.teacher-course-switch-row select {
+    flex: 1;
+    min-width: 0;
+    padding: 6px;
+    border: 1px solid #767676;
+    border-radius: 4px;
+    background-color: #fff;
+}
+
+div.teacher-course-switch-row button.chat-widget-send-button {
+    margin-left: 0;
+    padding: 6px 12px;
+}
+
+h2.teacher-rooms-header {
+    margin: 0;
     padding: 16px;
     border-bottom: 1px solid #e1e4e8;
     font-size: 1.1em;
     font-weight: bold;
 }
 
-div.teacher-rooms-list {
+ul.teacher-rooms-list {
     flex-grow: 1;
     overflow-y: auto;
+    list-style: none;
+    margin: 0;
+    padding: 0;
 }
 
 button.teacher-room-item {
@@ -59,7 +94,7 @@ button.teacher-room-item.active {
 
 span.teacher-room-unread {
     float: right;
-    background-color: #4CAF50;
+    background-color: #2E7D32;
     color: #fff;
     border-radius: 10px;
     padding: 0 7px;

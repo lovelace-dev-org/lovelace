@@ -1,9 +1,8 @@
 (() => {
     const CHAT_PORT = 8001;
-    // Pseudonymous ID assigned to us by the ticket endpoint, used to
-    // highlight our own messages.
-    let ownSender = null;
     const protocol = location.protocol === "https:" ? "wss" : "ws";
+    const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 10000, 20000];
+    const openChats = new Set();
 
 
     // Timestamp format follows the rest of Lovelace ("Y-m-d, H:i"), with
@@ -16,11 +15,11 @@
         return time.getFullYear() + "-" + pad(time.getMonth() + 1) + "-" + pad(time.getDate()) + ", " + hm;
     }
 
-    function addNotice(container, text) {
-        const notice = document.createElement("p");
-        notice.className = "chat-widget-notice";
-        notice.textContent = text;
-        container.append(notice);
+    function hiddenLabel(text) {
+        const label = document.createElement("span");
+        label.className = "chat-visually-hidden";
+        label.textContent = text;
+        return label;
     }
 
     // A message triggers auto-scroll only when the reader is already at the
@@ -35,6 +34,26 @@
     const REPLY_EVENT = "chat:reply";
     const EDIT_EVENT = "chat:edit";
     const DELETE_EVENT = "chat:delete";
+    const MAX_MESSAGE_LENGTH = 2000;
+    const LENGTH_WARNING_AT = 1800;
+
+    function messageLength(text) {
+        return [...text].length;
+    }
+
+    function updateLengthStatus(status, text) {
+        const length = messageLength(text);
+        status.classList.toggle("error", length > MAX_MESSAGE_LENGTH);
+        if (length > MAX_MESSAGE_LENGTH) {
+            status.textContent = "Message is too long (" + length + "/" + MAX_MESSAGE_LENGTH + " characters).";
+        } else if (length >= LENGTH_WARNING_AT) {
+            status.textContent = length + "/" + MAX_MESSAGE_LENGTH + " characters";
+        } else {
+            status.textContent = "";
+        }
+        status.hidden = !status.textContent;
+        return length <= MAX_MESSAGE_LENGTH;
+    }
 
     function showChange(entry, message) {
         const text = message.deleted ? "Message deleted" : message.text;
@@ -66,7 +85,7 @@
         return threadIndexes.get(container);
     }
 
-    function addMessage(widget, message) {
+    function addMessage(widget, message, ownSender) {
         const container = widget.querySelector("#chat-messages-container");
         if (!container.dataset.started) {
             container.innerHTML = "";
@@ -95,7 +114,7 @@
         name.textContent = message.sender;
         const time = document.createElement("span");
         time.className = "chat-message-time";
-        time.textContent = formatTimestamp(message.time);
+        time.append(hiddenLabel(", sent "), formatTimestamp(message.time));
         const text = document.createElement("div");
         text.className = "chat-message-text";
         text.textContent = message.text;
@@ -164,7 +183,7 @@
         }
     }
 
-    async function setupChat(widget) {
+    function setupChat(widget) {
         widget.dataset.ready = "true";
         const container = widget.querySelector("#chat-messages-container");
         const input = widget.querySelector("#chat-input-field");
@@ -201,10 +220,6 @@
             newMessagesBadge.hidden = false;
         });
 
-        let ticket;
-        let chatUrl;
-        ownSender = null;
-
         // Reply state: which message the next send will answer to.
         let replyParentId = null;
         let editId = null;
@@ -220,6 +235,15 @@
         replyBar.append(replyBarText, replyCancelButton);
         // Placed just above the input row, outside it.
         input.parentElement.parentElement.insertBefore(replyBar, input.parentElement);
+
+        const lengthStatus = document.createElement("div");
+        lengthStatus.className = "chat-widget-length-status";
+        lengthStatus.id = widget.dataset.room + "-chat-length";
+        lengthStatus.setAttribute("aria-live", "polite");
+        lengthStatus.hidden = true;
+        input.parentElement.after(lengthStatus);
+        input.setAttribute("aria-describedby", lengthStatus.id);
+        input.addEventListener("input", () => updateLengthStatus(lengthStatus, input.value.trim()));
 
         const clearReply = () => {
             replyParentId = null;
@@ -240,39 +264,95 @@
             input.focus();
         });
 
-        try {
-            const response = await fetch(ticketUrl, {
-                credentials: "same-origin",
-                cache: "no-store"
-            });
+        let socket = null;
+        let ownSender = null;
+        let attempt = 0;
+        let reconnectTimer = null;
+        const status = document.createElement("p");
+        status.className = "chat-widget-notice";
 
-            if (!response.ok) {
-                throw new Error("Chat authentication failed");
+        const showStatus = (text) => {
+            status.textContent = text;
+            container.append(status);
+        };
+
+        const close = () => {
+            clearTimeout(reconnectTimer);
+            openChats.delete(close);
+            if (socket) {
+                const closing = socket;
+                socket = null;
+                closing.close();
             }
+        };
+        close.widget = widget;
+        openChats.add(close);
 
-            const data = await response.json();
-            ticket = data.ticket;
+        const scheduleReconnect = () => {
+            if (!openChats.has(close)) return;
+            if (attempt >= RECONNECT_DELAYS_MS.length) {
+                showStatus("Chat is offline. Reload the page to try again.");
+                close();
+                return;
+            }
+            showStatus("Connection lost. Reconnecting...");
+            reconnectTimer = setTimeout(connect, RECONNECT_DELAYS_MS[attempt]);
+            attempt += 1;
+        };
+
+        const connect = async () => {
+            let data;
+            try {
+                const response = await fetch(ticketUrl, {
+                    credentials: "same-origin",
+                    cache: "no-store"
+                });
+                if (response.status === 401 || response.status === 403) {
+                    showStatus("Unable to authenticate chat connection.");
+                    close();
+                    return;
+                }
+                if (!response.ok) {
+                    throw new Error("Chat ticket request failed");
+                }
+                data = await response.json();
+                if (!data.ticket) {
+                    throw new Error("Missing chat ticket");
+                }
+            } catch (error) {
+                scheduleReconnect();
+                return;
+            }
+            if (!openChats.has(close)) return;
+
             ownSender = data.sender || null;
-            chatUrl = data.url;
+            const opened = new WebSocket(
+                `${data.url || `${protocol}://${location.hostname}:${CHAT_PORT}`}/ws/chat/${room}/?ticket=${encodeURIComponent(data.ticket)}`
+            );
+            socket = opened;
+            opened.onopen = () => {
+                attempt = 0;
+                status.remove();
+            };
+            opened.onmessage = (event) => addMessage(widget, JSON.parse(event.data), ownSender);
+            opened.onclose = () => {
+                if (socket === opened) {
+                    socket = null;
+                    scheduleReconnect();
+                }
+            };
+        };
 
-            if (!ticket) {
-                throw new Error("Missing chat ticket");
-            }
-        } catch (error) {
-            addNotice(container, "Unable to authenticate chat connection.");
-            return;
-        }
-
-        const socket = new WebSocket(
-            `${chatUrl || `${protocol}://${location.hostname}:${CHAT_PORT}`}/ws/chat/${room}/?ticket=${encodeURIComponent(ticket)}`
-        );
-
-        socket.onmessage = (event) => addMessage(widget, JSON.parse(event.data));
-        socket.onclose = () => addNotice(container, "Chat is offline. Reload the page to try again.");
+        connect();
 
         const send = () => {
             const text = input.value.trim();
-            if (!text || socket.readyState !== WebSocket.OPEN) return;
+            if (!text) return;
+            if (!updateLengthStatus(lengthStatus, text)) {
+                input.focus();
+                return;
+            }
+            if (!socket || socket.readyState !== WebSocket.OPEN) return;
             const payload = { text };
             if (replyParentId !== null) {
                 payload.parent = replyParentId;
@@ -284,6 +364,7 @@
             socket.send(JSON.stringify(payload));
             clearReply();
             input.value = "";
+            updateLengthStatus(lengthStatus, "");
         };
         button.addEventListener("click", send);
         input.addEventListener("keydown", (event) => {
@@ -296,17 +377,21 @@
             replyBarText.textContent = "Editing your message";
             replyBar.hidden = false;
             input.value = event.detail.text;
+            updateLengthStatus(lengthStatus, input.value.trim());
             input.focus();
         });
 
         widget.addEventListener(DELETE_EVENT, (event) => {
-            if (socket.readyState === WebSocket.OPEN && confirm("Delete this message?")) {
+            if (socket && socket.readyState === WebSocket.OPEN && confirm("Delete this message?")) {
                 socket.send(JSON.stringify({ action: "delete", id: event.detail.id }));
             }
         });
     }
 
     function findWidgets() {
+        for (const close of openChats) {
+            if (!close.widget.isConnected) close();
+        }
         document.querySelectorAll("#custom-chat-widget[data-room]:not([data-ready])").forEach(setupChat);
     }
 
