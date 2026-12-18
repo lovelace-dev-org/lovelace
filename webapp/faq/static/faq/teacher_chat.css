@@ -73,6 +73,7 @@ ul.teacher-rooms-list {
 }
 
 button.teacher-room-item {
+    position: relative;
     display: block;
     width: 100%;
     text-align: left;
