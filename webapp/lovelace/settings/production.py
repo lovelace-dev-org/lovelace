@@ -63,6 +63,7 @@ _PROTECTED_KEYS = [
     "LOVELACE_DB_HOST",
     "LOVELACE_DB_PORT",
     "LOVELACE_ADMINS",
+    "CHAT_HMAC_SECRET",
 ]
 for key in _PROTECTED_KEYS:
     try:
