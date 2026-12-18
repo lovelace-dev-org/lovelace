@@ -1,5 +1,6 @@
 import secrets
 import reversion
+from django.urls import reverse
 
 from django.conf import settings
 from django.core.cache import caches
@@ -21,8 +22,9 @@ from .chat_function import generate_random_student_id, handle_incoming_message
 from faq.models import FaqQuestion, FaqToInstanceLink
 from faq.forms import FaqQuestionForm
 from faq.utils import regenerate_content_cache, render_panel
-from courses.models import ContentGraph, CourseEnrollment, EmbeddedLink
+from courses.models import ContentGraph, CourseEnrollment, CourseInstance, EmbeddedLink
 from utils.access import (
+    accessible_courses,
     ensure_staff,
     ensure_enrolled_or_staff,
     ensure_logged_in,
@@ -141,6 +143,23 @@ def chat_student_names(viewer, instance):
     }
 
 
+def chat_course_instances(user, current):
+    instances = CourseInstance.objects.filter(
+        course__in=accessible_courses(user)
+    ).select_related("course").order_by("course__name", "-start_date", "name")
+    return [
+        (
+            f"{other.course.name} / {other.name}",
+            reverse(
+                "faq:teacher_chat_dashboard",
+                kwargs={"course": other.course, "instance": other},
+            ),
+            other.id == current.id,
+        )
+        for other in instances
+    ]
+
+
 @ensure_staff
 def teacher_chat_dashboard(request, course, instance):
     """
@@ -166,6 +185,36 @@ def teacher_chat_dashboard(request, course, instance):
         .values_list("embedded_page__slug", "embedded_page__name")
         if slug
     )
+    exercise_urls = {}
+
+    for node in ContentGraph.objects.filter(
+        instance=instance
+    ).select_related("content"):
+        if node.content and node.content.slug:
+            exercise_urls[node.content.slug] = reverse(
+                "courses:content",
+                kwargs={
+                    "course": course,
+                    "instance": instance,
+                    "content": node.content,
+                },
+            )
+
+    for link in EmbeddedLink.objects.filter(
+        instance=instance
+    ).select_related("parent", "embedded_page"):
+        exercise_urls.setdefault(
+            link.embedded_page.slug,
+            reverse(
+                "courses:content",
+                kwargs={
+                    "course": course,
+                    "instance": instance,
+                    "content": link.parent,
+                },
+            ),
+        )
+
     student_names = {}
     if settings.CHAT_HMAC_SECRET:
         student_names = chat_student_names(request.user, instance)
@@ -173,7 +222,9 @@ def teacher_chat_dashboard(request, course, instance):
         'course': course,
         'instance': instance,
         'exercise_titles': exercise_titles,
+        'exercise_urls': exercise_urls,
         'student_names': student_names,
+        'course_instances': chat_course_instances(request.user, instance),
     }
     return render(request, 'faq/teacher_chat_dashboard.html', context)
 
@@ -193,11 +244,12 @@ def get_chat_ticket(request, course, instance, exercise):
         request.user.id,
         instance.id
     )
+    is_staff = is_course_staff(request.user, instance)
 
     ticket = {
     "purpose": "chat",
     "student_id": student_id,
-    "is_staff": is_course_staff(request.user, instance),
+    "is_staff": is_staff,
     "course_instance_id": instance.id,
     "instance": instance.slug,
     "room": f"{instance.slug}-{exercise.slug}",
@@ -218,9 +270,9 @@ def get_chat_ticket(request, course, instance, exercise):
 
     return JsonResponse({
         "ticket": ticket_key,
-        # The pseudonymous ID the chat backend assigns to this user's
-        # messages, so the browser can highlight its own messages locally.
-        "sender": student_id,
+        # The sender the chat backend assigns to this user's messages, so
+        # the browser can highlight its own messages locally.
+        "sender": "Teacher" if is_staff else student_id,
         "url": settings.CHAT_WS_URL,
     })
 
