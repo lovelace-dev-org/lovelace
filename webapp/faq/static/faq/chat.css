@@ -215,6 +215,7 @@ p.chat-widget-notice {
 
 /* A single chat message line managed by chat.js */
 div.chat-message {
+    position: relative;
     margin: 6px 0;
     overflow-wrap: anywhere;
 }
