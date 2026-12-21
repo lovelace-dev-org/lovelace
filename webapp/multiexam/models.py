@@ -397,8 +397,7 @@ def get_import_list():
     """
 
     return [
-        MultipleQuestionExam,
-        ExamQuestionPool,
+        (ExamQuestionPool, False),
     ]
 
 def get_content_follows():

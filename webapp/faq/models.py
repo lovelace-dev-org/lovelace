@@ -93,8 +93,8 @@ def freeze_context_links(instance, freeze_to):
 
 def get_import_list():
     return [
-        FaqQuestion,
-        FaqToInstanceLink,
+        (FaqQuestion, True),
+        (FaqToInstanceLink, False),
     ]
 
 def delete_orphan_references(task, instance):

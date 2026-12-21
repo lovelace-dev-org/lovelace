@@ -1,7 +1,8 @@
 from django.forms.fields import ChoiceField, MultipleChoiceField
-from django.forms.models import ModelMultipleChoiceField
+from django.forms.models import ModelChoiceField, ModelMultipleChoiceField
 from courses.widgets import OriginFilterSelect, OriginFilterMultiSelect
 from utils.access import accessible_courses
+
 
 class OriginFilterField(ChoiceField):
     """
@@ -14,7 +15,7 @@ class OriginFilterField(ChoiceField):
     widget = OriginFilterSelect
 
     def to_python(self, value):
-        if value:
+        if int(value):
             inst = self._model.objects.get(id=value)
         else:
             return None

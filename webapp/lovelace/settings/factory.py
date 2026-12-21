@@ -35,7 +35,6 @@ ALLOWED_HOSTS = os.environ["LOVELACE_HOSTNAME"].split(":") + [os.environ["LOVELA
 # uncomment the DebugToolbarMiddleware line
 INSTALLED_APPS = [
     'modeltranslation',
-    'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -60,6 +59,7 @@ INSTALLED_APPS = [
     'teacher_tools',
     'ace',
     'task_ws',
+    'django.contrib.admin',
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

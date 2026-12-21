@@ -25,11 +25,11 @@ from faq.utils import regenerate_content_cache, render_panel
 from courses.models import ContentGraph, CourseEnrollment, CourseInstance, EmbeddedLink
 from utils.access import (
     accessible_courses,
-    ensure_staff,
-    ensure_enrolled_or_staff,
+    ensure_permission,
+    ensure_enrolled_or_permission,
     ensure_logged_in,
     block_in_exam_mode,
-    is_course_staff
+    get_staff_role,
 )
 
 
@@ -39,7 +39,7 @@ def get_faq_panel(request, course, instance, exercise):
     return HttpResponse(render_panel(request, course, instance, exercise, preopen_hooks))
 
 
-@ensure_staff
+@ensure_permission("permit_edit_content")
 def save_question(request, course, instance, exercise):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -76,7 +76,7 @@ def save_question(request, course, instance, exercise):
     return JsonResponse({"content": content})
 
 
-@ensure_staff
+@ensure_permission("permit_edit_content")
 def get_editable_question(request, course, instance, exercise, hook):
     try:
         question = FaqQuestion.objects.get(hook=hook)
@@ -88,7 +88,7 @@ def get_editable_question(request, course, instance, exercise, hook):
     )
 
 
-@ensure_staff
+@ensure_permission("permit_edit_content")
 def link_question(request, course, instance, exercise):
     try:
         question = FaqQuestion.objects.get(
@@ -108,7 +108,7 @@ def link_question(request, course, instance, exercise):
     return JsonResponse({"content": content})
 
 
-@ensure_staff
+@ensure_permission("permit_edit_content")
 def unlink_question(request, course, instance, exercise, hook):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -160,7 +160,7 @@ def chat_course_instances(user, current):
     ]
 
 
-@ensure_staff
+@ensure_permission("permit_messages")
 def teacher_chat_dashboard(request, course, instance):
     """
     Renders the central teacher dashboard.
@@ -233,7 +233,7 @@ def teacher_chat_dashboard(request, course, instance):
 @never_cache
 @ensure_logged_in
 @block_in_exam_mode
-@ensure_enrolled_or_staff
+@ensure_enrolled_or_permission("permit_messages")
 def get_chat_ticket(request, course, instance, exercise):
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
@@ -244,7 +244,7 @@ def get_chat_ticket(request, course, instance, exercise):
         request.user.id,
         instance.id
     )
-    is_staff = is_course_staff(request.user, instance)
+    is_staff = bool(get_staff_role(request.user, instance))
 
     ticket = {
     "purpose": "chat",
@@ -280,7 +280,7 @@ def get_chat_ticket(request, course, instance, exercise):
 @never_cache
 @ensure_logged_in
 @block_in_exam_mode
-@ensure_staff
+@ensure_permission("permit_messages")
 def get_teacher_chat_ticket(request, course, instance):
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
@@ -289,7 +289,7 @@ def get_teacher_chat_ticket(request, course, instance):
 
     ticket = {
     "purpose": "teacher_chat",
-    "is_staff": is_course_staff(request.user, instance),
+    "is_staff": bool(get_staff_role(request.user, instance)),
     "course_instance_id": instance.id,
     "instance": instance.slug,
 }

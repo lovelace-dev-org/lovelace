@@ -1,6 +1,6 @@
 import datetime
 from assessment.models import AssessmentToExerciseLink
-from utils.archive import get_archived_instances
+from utils.archive import load_revision
 from utils.translation import user_language
 
 
@@ -28,10 +28,19 @@ def get_sectioned_sheet(link):
         bullets = list(sheet.assessmentbullet_set.get_queryset().all())
         sections = list(sheet.assessmentsection_set.get_queryset().all())
     else:
-        old_sheet = get_archived_instances(link.sheet, link.revision)
-        sheet = old_sheet["self"]
-        bullets = old_sheet["assessmentbullet_set"]
-        sections = old_sheet["assessmentsection_set"]
+        archived = load_revision(link.revision)
+        sheet = [
+            sheet.object for sheet in archived["assessmentsheet"]
+            if sheet.object.pk == link.sheet.pk
+        ][0]
+        bullets = [
+            bullet.object for bullet in archived["assessmentbullet"]
+            if bullet.object.sheet == link.sheet
+        ]
+        sections = [
+            section.object for section in archived["assessmentsection"]
+            if section.object.sheet == link.sheet
+        ]
 
     sections.sort(key=lambda s: s.ordinal_number)
     bullets.sort(key=lambda b: b.ordinal_number)

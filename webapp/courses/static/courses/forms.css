@@ -1,0 +1,38 @@
+/* https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/tooltip_role */
+
+.info {
+  display: inline-block;
+  position: relative;
+}
+
+.info button {
+  background: none;
+  border: none;
+}
+
+[role="tooltip"] {
+  visibility: hidden;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 15rem;
+  padding-top: 0.5rem;
+  z-index: 1;
+}
+
+.info:hover [role="tooltip"],
+.info:focus-within [role="tooltip"] {
+  visibility: visible;
+}
+
+[role="tooltip"] p {
+  margin: 0;
+  padding: 0.25rem;
+  border-radius: 1px;
+  background: #eee;
+  color: #222;
+  border: 0.5px solid #ccc;
+  font-size: 0.9rem;
+  box-shadow: 1px 1px 8px 2px rgba(0,0,0,0.75);
+}
+

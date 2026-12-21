@@ -14,7 +14,7 @@ if "shibboleth" in settings.INSTALLED_APPS:
 
     class LovelaceShibbolethRemoteUser(ShibbolethRemoteUserMiddleware):
         def make_profile(self, user, shib_meta):
-            profile = UserProfile.objects.get_or_create(user=user)
+            profile, __ = UserProfile.objects.get_or_create(user=user)
             try:
                 profile.student_id = int(shib_meta.get("student_id", "").rsplit(":", 1)[-1])
             except ValueError:
@@ -79,6 +79,8 @@ class ExamModeMiddleware:
         if instance := view_kwargs.get("instance"):
             if not instance.exam_active(request.user):
                 return HttpResponseForbidden(_("No active exam for this instance"))
+            if instance.user_enroll_status(request.user) != "ACCEPTED":
+                return HttpResponseForbidden(_("Only enrolled users can view content in exam mode"))
 
 
 

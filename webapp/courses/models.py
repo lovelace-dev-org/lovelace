@@ -479,9 +479,39 @@ class CourseInstance(models.Model):
         except CourseEnrollment.DoesNotExist as e:
             return None
 
+    def user_staff_status(self, user):
+        if not user.is_active:
+            return None
+
+        if user.is_superuser:
+            return CourseStaffPermission.superuser_role(user, self)
+
+        try:
+            return CourseStaffPermission.objects.get(
+                Q(end_time=None) | Q(end_time__gt=datetime.datetime.now()),
+                user=user,
+                instance=self,
+                start_time__lt=datetime.datetime.now()
+            )
+        except CourseStaffPermission.DoesNotExist:
+            return None
+
+    def set_default_responsible(self):
+        responsible = self.course.main_responsible
+        permission, __ = CourseStaffPermission.objects.get_or_create(
+            instance=self,
+            user=responsible,
+            start_time=datetime.datetime.now(),
+        )
+        permission.permit_all()
+        permission.save()
+
     def save(self, *args, **kwargs):
         self.slug = self.get_url_name()
+        is_new = self.pk is None
         super().save(*args, **kwargs)
+        if is_new:
+            self.set_default_responsible()
 
         if not self._was_primary and self.primary:
             for instance in CourseInstance.objects.filter(course=self.course).exclude(pk=self.pk):
@@ -572,7 +602,11 @@ class CourseInstance(models.Model):
 
             page_count = node.content.count_pages(self)
             embeds = embeds_by_parent[node.content_id]
-            embedded_count = max(len(embeds) - 1, 0) + len(embeds.get("", []))
+
+            # Empty string is the key for non-grouped tasks.
+            # Therefore the total amount of tasks is the number of named groups
+            # plus the number of tasks in the nameless "group"
+            embedded_count = max(len(embeds) - ("" in embeds), 0) + len(embeds.get("", []))
             page_score = (
                 sum(task[1] for task in embeds.get("", []))
                 + sum(embeds[tag][0][1] for tag in embeds if tag)
@@ -764,7 +798,7 @@ class CourseInstance(models.Model):
             return self.notes.split(",")
         return []
 
-    def exam_active(self, user):
+    def exam_active(self, user=None):
         try:
             window = self.courseinstanceexamwindow
         except CourseInstanceExamWindow.DoesNotExist:
@@ -780,6 +814,60 @@ class CourseInstanceExamWindow(models.Model):
     start_time = models.DateTimeField(verbose_name=_("Exam window start time"))
     end_time = models.DateTimeField(verbose_name=_("Exam window end time"))
     instance = models.OneToOneField("CourseInstance", on_delete=models.CASCADE)
+
+
+class CourseStaffPermission(models.Model):
+
+    class Meta:
+        unique_together = ("instance", "user")
+
+    instance = models.ForeignKey("CourseInstance", on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    permit_management = models.BooleanField(default=False)
+    permit_view_answers = models.BooleanField(default=False)
+    permit_submit_answer = models.BooleanField(default=False)
+    permit_edit_content = models.BooleanField(default=False)
+    permit_edit_instance = models.BooleanField(default=False)
+    permit_grading = models.BooleanField(default=False)
+    permit_evaluation = models.BooleanField(default=False)
+    permit_messages = models.BooleanField(default=False)
+    permit_groups = models.BooleanField(default=False)
+    permit_feedback = models.BooleanField(default=False)
+    permit_calendar = models.BooleanField(default=False)
+
+    start_time = models.DateTimeField(verbose_name=_("Contract start time"))
+    end_time = models.DateTimeField(verbose_name=_("Contract end time"), null=True, blank=True)
+
+    @classmethod
+    def superuser_role(cls, user, instance):
+        """
+        Return a virtual role for admin users.
+        """
+
+        permission = cls(
+            user=user,
+            instance=instance,
+            start_time=datetime.datetime.now(),
+        )
+        permission.permit_all()
+        return permission
+
+    def permit_all(self):
+        """
+        Shorthand for giving all permissions.
+        """
+
+        for field in self._meta.get_fields():
+            if field.name.startswith("permit"):
+                setattr(self, field.name, True)
+
+    def get_permissions(self):
+        permissions = []
+        for field in self._meta.get_fields():
+            if field.name.startswith("permit"):
+                if getattr(self, field.name, False):
+                    permissions.append(field.name.removeprefix("permit_"))
+        return permissions
 
 
 class GradeThresholdManager(models.Manager):
@@ -853,11 +941,15 @@ class ContentGraph(models.Model):
     late_rule = models.CharField(
         verbose_name="Score reduction formula to use for late submissions",
         help_text=_(
-            r"Write a mathematical formula. Four placeholders are available.\n"
-            r"{q} is obtained score as quotient of max points.\n"
-            r"{p} is obtained raw points\n"
-            r"{m} is the task's max points\n"
-            r"{d} is the amount of days since deadline"
+            "Write a mathematical formula. Four placeholders are available.\n"
+            "* {q} is obtained score as quotient of max points.\n"
+            "* {p} is obtained raw points\n"
+            "* {m} is the task's max points\n"
+            "* {d} is the amount of days since deadline\n"
+            "\n"
+            "Examples:\n"
+            "Half points for late submissions:\n"
+            "{q} / 2\n"
         ),
         max_length=50,
         blank=True,
@@ -871,7 +963,10 @@ class ContentGraph(models.Model):
     )
     scoring_group = models.CharField(
         max_length=32,
-        help_text="Scoring group identifier, used for binding together mutually exclusive pages.",
+        help_text=(
+            "Scoring group identifier. If multiple pages have the same value in this field "
+            "the best score of those pages is included in grading and the others are ignored."
+        ),
         blank=True,
     )
     publish_date = models.DateTimeField(
@@ -1556,6 +1651,18 @@ class ContentPage(models.Model, ExportImportMixin):
             self.slug = self.get_url_name()
         else:
             self.slug = slugify(self.slug, allow_unicode=True)
+
+        # When creating a new page, for each language where name is set
+        # also create default content (page title in heading level 1)
+        if not self.pk:
+            for lang_code, __ in settings.LANGUAGES:
+                lang_name = getattr(self, f"name_{lang_code}", "")
+                if lang_name:
+                    setattr(
+                        self,
+                        f"content_{lang_code}",
+                        f"= {lang_name} =",
+                    )
 
         super().save(*args, **kwargs)
 
@@ -2255,7 +2362,7 @@ class MultipleChoiceExercise(ContentPage):
         if revision is None:
             choices = self.multiplechoiceexerciseanswer_set.get_queryset().order_by("ordinal")
         else:
-            choices = get_archived_field(self, revision, "multiplechoiceexerciseanswer_set")
+            choices = get_archived_field(self, revision, "multiplechoiceexerciseanswer", "exercise")
             choices.sort(key=lambda c: c.ordinal or c.id)
         return choices
 
@@ -2359,7 +2466,7 @@ class CheckboxExercise(ContentPage):
         if revision is None:
             choices = self.checkboxexerciseanswer_set.get_queryset().order_by("ordinal")
         else:
-            choices = get_archived_field(self, revision, "checkboxexerciseanswer_set")
+            choices = get_archived_field(self, revision, "checkboxexerciseanswer", "exercise")
             choices.sort(key=lambda c: c.ordinal or c.id)
         return choices
 
@@ -2483,7 +2590,7 @@ class TextfieldExercise(ContentPage):
         if revision is None:
             choices = self.textfieldexerciseanswer_set.get_queryset()
         else:
-            choices = get_archived_field(self, revision, "textfieldexerciseanswer_set")
+            choices = get_archived_field(self, revision, "textfieldexerciseanswer", "exercise")
         return choices
 
     def get_rendered_content(self, context):
@@ -4042,7 +4149,7 @@ class UserMultipleChoiceExerciseAnswer(UserAnswer):
         return self.chosen_answer.correct
 
     def get_html_repr(self, context):
-        return self.chosen_answer
+        return str(self.chosen_answer)
 
 
 
@@ -4118,35 +4225,35 @@ ContentPage.register_content_type(
 
 def get_import_list():
     return [
-        Course,
-        CourseInstance,
-        GradeThreshold,
-        Term,
-        TermAlias,
-        TermLink,
-        TermTab,
-        TermTag,
-        CourseMedia,
-        File,
-        Image,
-        VideoLink,
-        InstanceIncludeFile,
-        ContentPage,
-        CheckboxExerciseAnswer,
-        MultipleChoiceExerciseAnswer,
-        TextfieldExerciseAnswer,
-        TextfieldWidgetSettings,
-        FileExerciseSettings,
-        IncludeFileSettings,
-        FileExerciseTestIncludeFile,
-        FileExerciseTest,
-        FileExerciseTestStage,
-        FileExerciseTestCommand,
-        FileExerciseTestExpectedOutput,
-        ContentGraph,
-        EmbeddedLink,
-        CourseMediaLink,
-        InstanceIncludeFileToInstanceLink,
-        InstanceIncludeFileToExerciseLink,
-        TermToInstanceLink,
+        (Course, False),
+        (CourseInstance, False),
+        (GradeThreshold, False),
+        (Term, True),
+        (TermAlias, False),
+        (TermLink, False),
+        (TermTab, False),
+        (TermTag, False),
+        (CourseMedia, True),
+        (File, False),
+        (Image, False),
+        (VideoLink, False),
+        (InstanceIncludeFile, True),
+        (ContentPage, True),
+        (CheckboxExerciseAnswer, False),
+        (MultipleChoiceExerciseAnswer, False),
+        (TextfieldExerciseAnswer, False),
+        (TextfieldWidgetSettings, True),
+        (FileExerciseSettings, False),
+        (IncludeFileSettings, False),
+        (FileExerciseTestIncludeFile, False),
+        (FileExerciseTest, False),
+        (FileExerciseTestStage, False),
+        (FileExerciseTestCommand, False),
+        (FileExerciseTestExpectedOutput, False),
+        (ContentGraph, False),
+        (EmbeddedLink, False),
+        (CourseMediaLink, False),
+        (InstanceIncludeFileToInstanceLink, False),
+        (InstanceIncludeFileToExerciseLink, False),
+        (TermToInstanceLink, False),
     ]

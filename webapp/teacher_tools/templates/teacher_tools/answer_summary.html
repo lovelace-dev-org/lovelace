@@ -11,6 +11,7 @@
 {% block extra-static %}
   <link rel="stylesheet" href="{% static 'teacher_tools/style.css' %}">
   <link rel="stylesheet" href="{% static 'courses/answers.css' %}">
+  <script src="{% static 'courses/answers.js' %}"></script>
   <script src="{% static 'teacher_tools/completion.js' %}"></script>
 {% endblock %}
 
@@ -59,7 +60,10 @@
       {% for answer in answers %}
         <tr>
           <td>{{ answer.user|full_name }}</td>
-          <td class="answer-date">{{ answer.answer_date|answer_date }}</td>
+          <td class="answer-date">
+            {{ answer.answer_date|answer_date }}
+            <div class="popup"><div class="results-view" id="results-{{ answer.id }}"></div></div>
+          </td>
           <td class="answer {{ answer.html_extra_class }}">
             {% rendered_answer answer %}
           </td>

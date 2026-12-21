@@ -63,8 +63,8 @@ def export_models(instance, export_target):
 
 def get_import_list():
     return [
-        TurtleWidgetSettings,
-        XtermWidgetSettings,
-        SQLWidgetSettings
+        (TurtleWidgetSettings, True),
+        (XtermWidgetSettings, True),
+        (SQLWidgetSettings, True),
     ]
 

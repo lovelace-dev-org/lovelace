@@ -124,6 +124,4 @@ def export_models(instance, export_target):
     pass
 
 def get_import_list():
-    return [
-        AnswerlessTask
-    ]
+    return []

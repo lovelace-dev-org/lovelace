@@ -280,10 +280,9 @@ def export_models(instance, export_target):
 
 def get_import_list():
     return [
-        RoutineExercise,
-        RoutineExerciseBackendCommand,
-        RoutineExerciseBackendFile,
-        RoutineExerciseTemplate
+        (RoutineExerciseBackendCommand, False),
+        (RoutineExerciseBackendFile, False),
+        (RoutineExerciseTemplate, False),
     ]
 
 def get_content_follows():
