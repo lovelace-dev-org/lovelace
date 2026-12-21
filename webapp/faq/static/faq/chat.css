@@ -1,0 +1,256 @@
+/* =====================================================================
+ * STUDENT CHAT BOX (rendered inside the FAQ side panel)
+ * ===================================================================== */
+
+div.side-panel:has(div.chat-widget) {
+    width: min(768px, 100vw);
+    left: calc(-1 * min(768px, 100vw));
+    max-height: calc(100vh - 4rem);
+    box-sizing: border-box;
+}
+
+div.chat-widget {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    height: 800px;
+    max-height: 70vh;
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    margin-top: 15px;
+}
+
+div.chat-widget-header {
+    background: linear-gradient(to bottom, #caeaca, #daeeda);
+    border-bottom: 1px solid #aba;
+    padding: 8px 10px;
+    font-weight: bold;
+    box-sizing: border-box;
+}
+
+div.chat-widget-messages {
+    flex-grow: 1;
+    overflow-y: auto;
+    padding: 10px;
+    background-color: #fafafa;
+    box-sizing: border-box;
+}
+
+p.chat-widget-welcome {
+    color: #6E6E6E;
+    font-size: 0.9em;
+    text-align: center;
+    margin: 0;
+}
+
+div.chat-widget-input-row {
+    display: flex;
+    padding: 10px;
+    border-top: 1px solid #ccc;
+    background-color: #fff;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+input.chat-widget-input {
+    flex-grow: 1;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-sizing: border-box;
+}
+
+button.chat-widget-send-button {
+    margin-left: 8px;
+    padding: 8px 15px;
+    cursor: pointer;
+    color: #fff;
+    background-color: #2E7D32;
+    border: 0px solid #42860e;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+div.chat-widget-guidelines {
+    padding: 8px 10px;
+    background-color: #f9f9f9;
+    border-top: 1px solid #eee;
+    font-size: 0.82em;
+    color: #555;
+    text-align: center;
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
+    box-sizing: border-box;
+}
+
+/* The "in reply to <thread root>" hint shown on reply messages */
+div.chat-message-reply-context {
+    cursor: pointer;
+    font-size: 0.78em;
+    color: #2E7D32;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+div.chat-message-reply-context:hover {
+    text-decoration: underline;
+}
+
+/* Brief highlight of the thread root selected from a reply hint */
+div.chat-message.highlight-root {
+    background-color: #eef7ee;
+    transition: background-color 1s;
+}
+
+/* A reply to an earlier message, indented under the thread root */
+div.chat-message.reply {
+    margin-left: 28px;
+    border-left: 2px solid #4CAF50;
+    padding-left: 8px;
+}
+
+/* Small reply action visible under each message */
+button.chat-message-reply-button {
+    margin-top: 2px;
+    padding: 0;
+    font-size: 0.75em;
+    cursor: pointer;
+    color: #2E7D32;
+    background: none;
+    border: none;
+}
+
+/* Reply preview bar shown above the input row */
+div.chat-widget-reply-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 10px;
+    padding: 4px 8px;
+    background-color: #f9f9f9;
+    border-top: 1px solid #eee;
+    font-size: 0.82em;
+    color: #555;
+    box-sizing: border-box;
+}
+
+div.chat-widget-reply-bar span {
+    flex-grow: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+button.chat-widget-reply-cancel {
+    cursor: pointer;
+    color: #555;
+    background: none;
+    border: none;
+    font-size: 1.2em;
+    padding: 0 4px;
+}
+
+div[hidden].chat-widget-reply-bar {
+    display: none;
+}
+
+div.chat-widget-length-status {
+    padding: 0 10px 6px;
+    background-color: #fff;
+    font-size: 0.82em;
+    color: #555;
+    text-align: right;
+}
+
+div.chat-widget-length-status.error {
+    color: #b42318;
+    font-weight: bold;
+}
+
+div[hidden].chat-widget-length-status {
+    display: none;
+}
+
+/* Floating "new messages" indicator above the input row */
+button.chat-widget-new-messages {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 72px;
+    z-index: 1;
+    padding: 4px 12px;
+    cursor: pointer;
+    color: #fff;
+    background-color: #2E7D32;
+    border: 0px solid #42860e;
+    border-radius: 12px;
+    box-shadow: 1px 1px 2px #285c00;
+}
+
+/* Notice lines appended by chat.js (connection state etc.) */
+p.chat-widget-notice {
+    color: #6E6E6E;
+    font-size: 0.9em;
+    text-align: center;
+    margin: 4px 0;
+}
+
+.chat-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* A single chat message line managed by chat.js */
+div.chat-message {
+    position: relative;
+    margin: 6px 0;
+    overflow-wrap: anywhere;
+}
+
+/* Our own messages, right-aligned with a subtle highlight */
+div.chat-message.own {
+    text-align: right;
+}
+
+div.chat-message.own strong {
+    color: #2E7D32;
+}
+
+span.chat-message-time {
+    color: #6E6E6E;
+    font-size: 0.85em;
+    margin-left: 6px;
+}
+
+div.chat-message.teacher strong {
+    background-color: #2E7D32;
+    color: #fff;
+    border-radius: 10px;
+    padding: 0 7px;
+}
+
+div.chat-message.deleted .chat-message-text {
+    font-style: italic;
+    color: #6E6E6E;
+}
+
+div.chat-message.edited .chat-message-time::after {
+    content: " (edited)";
+}
+
+button.chat-message-reply-button + button.chat-message-reply-button {
+    margin-left: 10px;
+}

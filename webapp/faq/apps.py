@@ -9,6 +9,6 @@ class FaqConfig(AppConfig):
         from faq import includes
         register_plugin(self.module, [
             "export", "import", "freeze", "clone", "task_reference",
-            "base-static", "embed-extra", "exercise-triggers",
+            "base-static", "embed-extra", "exercise-triggers", "user-menu",
         ])
 

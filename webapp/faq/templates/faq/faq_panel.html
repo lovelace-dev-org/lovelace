@@ -102,4 +102,39 @@
         </div>
         
     {% endif %}
+
+<!-- ========================================================= -->
+<!-- CHAT BOX INTERFACE                                        -->
+<!-- Purpose: Provides a UI for students to ask questions      -->
+<!-- inside the FAQ sidebar.                                   -->
+<!-- ========================================================= -->
+
+    <div id="custom-chat-widget" class="chat-widget"
+        data-room="{{ instance.slug }}-{{ exercise.slug }}"
+        data-ticket-url="{% url 'faq:get_chat_ticket' course instance exercise %}">
+
+        <!-- Chat Header -->
+        <div class="chat-widget-header">
+            {% trans 'Course Chat' %}
+        </div>
+
+        <!-- Chat Messages Area -->
+        <div id="chat-messages-container" class="chat-widget-messages">
+            <p class="chat-widget-welcome">{% trans 'Start typing to ask a question...' %}</p>
+        </div>
+
+        <!-- Input Area -->
+        <div class="chat-widget-input-row">
+            <input type="text" id="chat-input-field" class="chat-widget-input" aria-label="{% trans 'Message' %}" placeholder="{% trans 'Type your message here...' %}">
+            <button id="chat-send-button" class="chat-widget-send-button">{% trans 'Send' %}</button>
+        </div>
+
+        <!-- Community Guidelines Disclaimer -->
+        <div class="chat-widget-guidelines">
+            💡 <strong>{% trans 'Community Guidelines:' %}</strong>
+            {% trans 'Feel free to ask or answer questions! Your username will show up as a pseudonymous ID for privacy, but please ensure all messages are respectful and responsible.' %}
+        </div>
+    </div>
+    <!-- END CUSTOM CHAT BOX INTERFACE =========================== -->
+
 </div>

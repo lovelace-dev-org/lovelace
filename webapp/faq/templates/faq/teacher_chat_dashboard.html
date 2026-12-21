@@ -1,0 +1,71 @@
+{% load i18n %}
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% trans 'Teacher Chat Dashboard' %}</title>
+    <link rel="stylesheet" href="{% static 'faq/chat.css' %}">
+    <link rel="stylesheet" href="{% static 'faq/teacher_chat.css' %}">
+</head>
+<body>
+
+    {{ exercise_titles|json_script:"teacher-exercise-titles" }}
+    {{ exercise_urls|json_script:"teacher-exercise-urls" }}
+    {{ student_names|json_script:"teacher-student-names" }} 
+
+    <div id="teacher-chat-root" class="teacher-chat-root"
+        data-instance-slug="{{ instance.slug }}"
+        data-course-name="{{ course.name }}"
+        data-instance-name="{{ instance.name }}"
+        data-ticket-url="{% url 'faq:get_teacher_chat_ticket' course instance %}">
+
+        <!-- LEFT SIDEBAR: ROOM LIST WITH UNREAD BADGES -->
+        <aside class="teacher-rooms" aria-labelledby="teacher-rooms-heading">
+            {% if course_instances|length > 1 %}
+                <form id="teacher-course-switch" class="teacher-course-switch">
+                    <label for="teacher-course-select">{% trans 'Course' %}</label>
+                    <div class="teacher-course-switch-row">
+                        <select id="teacher-course-select">
+                            {% for label, url, current in course_instances %}
+                                <option value="{{ url }}"{% if current %} selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="chat-widget-send-button">{% trans 'Open' %}</button>
+                    </div>
+                </form>
+            {% endif %}
+            <h2 id="teacher-rooms-heading" class="teacher-rooms-header">{% trans 'Chats' %}</h2>
+            <ul id="teacher-rooms-list" class="teacher-rooms-list" aria-labelledby="teacher-rooms-heading">
+                <li>
+                    <button type="button" class="teacher-room-item active" data-room="-" aria-current="true">{% trans 'All rooms' %}</button>
+                </li>
+            </ul>
+        </aside>
+
+        <!-- RIGHT PANEL: MESSAGE FEED -->
+        <main class="teacher-conversation">
+            <header id="teacher-conversation-title" class="teacher-conversation-header">
+                {% trans 'All rooms' %}
+            </header>
+            <div id="teacher-messages-feed" class="teacher-messages-feed">
+                <p class="chat-widget-notice">{% trans 'Connecting to the chat feed...' %}</p>
+            </div>
+            <div id="teacher-reply-bar" class="chat-widget-reply-bar" hidden>
+                <span id="teacher-reply-bar-text"></span>
+                <button type="button" id="teacher-reply-cancel" class="chat-widget-reply-cancel" title="{% trans 'Cancel reply' %}">&times;</button>
+            </div>
+            <div class="chat-widget-input-row">
+                <input type="text" id="teacher-input" class="chat-widget-input" aria-label="{% trans 'Message' %}" placeholder="{% trans 'Select a room or press Reply on a message' %}" aria-describedby="teacher-length-status" disabled>
+                <button type="button" id="teacher-send-button" class="chat-widget-send-button" disabled>{% trans 'Send' %}</button>
+            </div>
+            <div id="teacher-length-status" class="chat-widget-length-status" aria-live="polite" hidden></div>
+        </main>
+
+    </div>
+
+    <script src="{% static 'faq/teacher_chat.js' %}"></script>
+</body>
+</html>

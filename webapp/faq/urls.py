@@ -5,6 +5,21 @@ from . import views
 app_name = "faq"
 
 urlpatterns = [
+
+        # WebSocket authentication ticket for teacher chat
+    path(
+        "<course:course>/<instance:instance>/teacher/chats/ticket/",
+        views.get_teacher_chat_ticket,
+        name="get_teacher_chat_ticket",
+    ),
+
+    # WebSocket authentication ticket for course chat
+    path(
+        "<course:course>/<instance:instance>/<content:exercise>/chat/ticket/",
+        views.get_chat_ticket,
+        name="get_chat_ticket",
+    ),
+
     path(
         "<course:course>/<instance:instance>/<content:exercise>/",
         views.get_faq_panel,
@@ -29,5 +44,15 @@ urlpatterns = [
         "<course:course>/<instance:instance>/<content:exercise>/<str:hook>/unlink/",
         views.unlink_question,
         name="unlink_question",
+    ),
+
+    # =====================================================================
+    # TEACHER CHAT DASHBOARD ROUTE
+    # Purpose: route for teachers to access the chat.
+    # =====================================================================
+    path(
+        "<course:course>/<instance:instance>/teacher/chats/",
+        views.teacher_chat_dashboard,
+        name="teacher_chat_dashboard",
     ),
 ]
